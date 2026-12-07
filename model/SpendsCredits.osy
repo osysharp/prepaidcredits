@@ -1,0 +1,5 @@
+namespace Osysharp.PrepaidCredits;
+
+/// THE SEAM — who spends (and refunds) credits for anybody — the person at a desk or a gate. Nobody, until the app says:
+/// `policy SpendsCredits => IsDesk;`. It lets them spend and read; it never lets them write a balance.
+virtual policy SpendsCredits => false;

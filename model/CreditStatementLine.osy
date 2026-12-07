@@ -1,0 +1,12 @@
+namespace Osysharp.PrepaidCredits;
+
+/// A line of the statement as a page shows it.
+public class CreditStatementLine {
+  public DateTime At;
+  public string What = "";
+  public string Detail = "";
+  /// "+5", "−1", "" for a change of expiry.
+  public string Change = "";
+  public int Balance;
+  public string By = "";
+}

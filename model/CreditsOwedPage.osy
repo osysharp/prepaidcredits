@@ -1,0 +1,14 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Ui;
+
+/// What the unspent credits are worth — prepaid value the business still owes in service.
+[Route("/staff/credits/owed")] [Layout(WorkspaceFrame)] [Authorize(ManagesCredits)] [Render(CSR)] [Title("Credits owed")]
+public component CreditsOwedPage() {
+  render {
+    Stack(gap: 6, w: "100%", maxW: "960px") {
+      PageHead("Credits owed", subtitle: "Every credit still unspent and unexpired, at what it was paid.");
+      CreditsOwed();
+    }
+  }
+}

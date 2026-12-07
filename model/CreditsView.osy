@@ -1,0 +1,81 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Identity;
+
+/// One person's credits as a page shows them.
+public class CreditsView {
+  public Guid Holder;
+  public string Name = "";
+  /// The app's word for one credit and for several (`CreditsSetup.Unit`, `Units`).
+  public string Unit = "credit";
+  public string Units = "credits";
+  public int Left;
+  public List<CreditScopeLeft> Scopes = [];
+  public List<CreditPackLine> Packs = [];
+  public List<CreditStatementLine> Statement = [];
+  public List<CreditSpendLine> Spends = [];
+
+  /// `holder`'s credits as the caller may see them — the page's one read.
+  public static CreditsView ForHolder(Principal holder) {
+    var now = DateTime.UtcNow;
+    var notice = App.Setting<CreditsSetup>().ExpiryNoticeDays;
+    var packs = CreditLedger.PacksOf(holder);
+    var setup = App.Setting<CreditsSetup>();
+    var view = new CreditsView { Holder = holder.Id, Name = NameOf(holder), Left = CreditLedger.Left(holder),
+                                 Unit = setup.Unit, Units = setup.Units };
+    foreach (var scope in packs.Where(p => p.Scope != "").Select(p => p.Scope).Distinct().OrderBy(s => s).ToList()) {
+      view.Scopes.Add(new CreditScopeLeft { Scope = scope, Left = CreditLedger.Left(holder, scope) });
+    }
+    foreach (var p in packs) {
+      var expired = p.ExpiresAt != null && p.ExpiresAt <= now;
+      var usable = !p.Voided && !expired && p.State != CreditPackState.Ended && p.Remaining > 0;
+      var soon = usable && p.ExpiresAt != null && p.ExpiresAt <= now.AddDays(notice);
+      view.Packs.Add(new CreditPackLine {
+        Id = p.Id, Label = p.Label, Scope = p.Scope, Remaining = p.Remaining, Granted = p.Granted, ExpiresAt = p.ExpiresAt,
+        Usable = usable, ExpiresSoon = soon,
+        Standing = p.Voided ? "Voided" : expired || p.State == CreditPackState.Ended ? "Expired" : p.Remaining == 0 ? "Used up"
+                 : soon ? "Expires " + p.ExpiresAt.Value.ToString("d MMM") : "Live",
+      });
+    }
+    foreach (var e in CreditLedger.StatementOf(holder, 100)) {
+      view.Statement.Add(new CreditStatementLine {
+        At = e.At, What = e.Kind.Label, Detail = e.Pack.Label + (e.Reason != "" ? " — " + e.Reason : ""),
+        Change = e.Change > 0 ? "+" + e.Change : e.Change < 0 ? "−" + (-e.Change) : "", Balance = e.BalanceAfter,
+        By = e.By == null ? "" : NameOf(e.By!),
+      });
+    }
+    foreach (var s in CreditLedger.SpendsOf(holder).Take(50).ToList()) {
+      view.Spends.Add(new CreditSpendLine { Id = s.Id, At = s.At, Reason = s.Reason, Amount = s.Amount, Refunded = s.RefundedAt != null });
+    }
+    return view;
+  }
+
+  /// The signed-in person's credits.
+  public static CreditsView Mine() {
+    var me = CurrentPrincipal();
+    if (me == null) {
+      var setup = App.Setting<CreditsSetup>();
+      return new CreditsView { Unit = setup.Unit, Units = setup.Units };
+    }
+    return ForHolder(me!);
+  }
+
+  /// People whose name or address contains `search` — for the desk to choose one (at most 20).
+  [Server, Authorize(WorksCredits)]
+  public static List<CreditHolderLine> FindHolders(string search) {
+    var q = search.Trim();
+    if (q.Length < 2) { return []; }
+    return Principal.Where(p => p.DisplayName.Contains(q) || p.Email.Contains(q)).OrderBy(p => p.DisplayName).Take(20).ToList()
+      .Select(p => new CreditHolderLine { Id = p.Id, Name = NameOf(p), Email = p.Email }).ToList();
+  }
+
+  /// "1 lesson", "3 lessons" — in the words a view carries, so a page can say it without asking the server.
+  public string Counted(int n) {
+    return n == 1 ? $"{n} {Unit}" : $"{n} {Units}";
+  }
+
+  /// A person's name as a page writes it: their display name, else their address.
+  internal static string NameOf(Principal p) {
+    return p.DisplayName != null && p.DisplayName != "" ? p.DisplayName : p.Email;
+  }
+}

@@ -1,0 +1,10 @@
+namespace Osysharp.PrepaidCredits;
+
+/// Where a pack stands in its life — tracked by `CreditPackLife`. ⚠ Appended, never inserted.
+public enum CreditPackState {
+  [Label("Live")] Live,
+  /// The holder has been told it expires soon.
+  [Label("Expiring soon")] Expiring,
+  /// Expired or voided: nothing in it can be spent again.
+  [Label("Ended")] Ended,
+}

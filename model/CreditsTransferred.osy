@@ -1,0 +1,5 @@
+namespace Osysharp.PrepaidCredits;
+
+/// Credits moved from one person to another: `From` lost them, `To` is the recipient's new pack.
+[Event("Credits transferred")]
+public sealed class CreditsTransferred { public CreditPack From; public CreditPack To; }

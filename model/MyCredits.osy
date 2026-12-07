@@ -1,0 +1,10 @@
+namespace Osysharp.PrepaidCredits;
+
+/// The signed-in person's credits — balances, expiring packs, packs and statement. In a test:
+/// `Assert.TextIs("4", within: "lessons you can use")`.
+[Composable]
+internal component MyCredits() {
+  CreditsView view = new CreditsView();
+  on mount { view = CreditsView.Mine(); }
+  render { CreditsOverview(view); }
+}

@@ -1,0 +1,7 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Identity;
+
+/// A spend took the holder's last usable credit in `Scope`.
+[Event("Credits ran out")]
+public sealed class CreditsRanOut { public Principal Holder; public string Scope; }

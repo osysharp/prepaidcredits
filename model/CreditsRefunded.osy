@@ -1,0 +1,5 @@
+namespace Osysharp.PrepaidCredits;
+
+/// A spend was undone; its credits went back to their packs.
+[Event("Credits refunded")]
+public sealed class CreditsRefunded { public CreditSpend Spend; }

@@ -1,0 +1,41 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Ui;
+
+/// The value still owed, one row per scope.
+[Composable]
+[Authorize(ManagesCredits)]
+public component CreditsOwed() {
+  List<CreditLiability> lines = [];
+  string units = "credits";
+  on mount { lines = CreditLedger.Liabilities(); units = CreditLedger.Units(); }
+  render {
+    Stack(gap: 4) {
+      Row(gap: 4, wrap: Wrapping.Wrap) {
+        Box(p: 5, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, minW: "180px", grow: 1, maxW: "320px") {
+          Metric("value still owed", text: lines.Sum(l => l.Value).ToString("N2"));
+        }
+        Box(p: 5, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, minW: "180px", grow: 1, maxW: "320px") {
+          Metric(units + " unspent", text: lines.Sum(l => l.Credits).ToString());
+        }
+        Box(p: 5, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, minW: "180px", grow: 1, maxW: "320px") {
+          Metric("expire within 30 days", text: lines.Sum(l => l.ExpiringIn30Days).ToString());
+        }
+      }
+      Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, overflow: Overflow.Hidden,
+            role: (lines.Count == 0) ? UiRole.Group : UiRole.List, label: "By scope") {
+        foreach (var l in lines) {
+          Row(gap: 3, align: Align.Center, px: 4, py: 3, borderBW: 1, border: Colors.Border, role: UiRole.ListItem,
+              label: l.Scope == "" ? "General" : l.Scope) {
+            Text(l.Scope == "" ? "General" : l.Scope, fontWeight: FontWeight.Medium, grow: 1);
+            Text($"{l.Holders} people", fontSize: FontSize.Caption, color: Colors.TextMuted);
+            Text($"{l.Credits} {units}", fontVariant: FontVariant.TabularNums, w: "120px", textAlign: TextAlign.Right);
+            Text(l.Value.ToString("N2"), fontVariant: FontVariant.TabularNums, fontWeight: FontWeight.Semibold, w: "120px",
+                 textAlign: TextAlign.Right);
+          }
+        }
+        if (lines.Count == 0) { Box(p: 5) { EmptyState("Nothing owed", body: "No credit is unspent right now."); } }
+      }
+    }
+  }
+}

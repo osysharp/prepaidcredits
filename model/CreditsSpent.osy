@@ -1,0 +1,5 @@
+namespace Osysharp.PrepaidCredits;
+
+/// Credits were spent.
+[Event("Credits spent")]
+public sealed class CreditsSpent { public CreditSpend Spend; }

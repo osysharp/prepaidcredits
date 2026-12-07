@@ -7,10 +7,10 @@ using Osysharp.PrepaidCredits;
 [Test(PacksSold)]
 [runas(Ola)]
 void a_correction_sets_the_balance_within_the_pack_and_keeps_the_reason() {
-  var pack = CreditPacksOf(Ada)[0];
-  AdjustCredits(pack, 2, "Two lessons taken on paper during the outage");
-  Assert.Equal(2, CreditsLeft(Ada));
-  var line = CreditStatementOf(Ada).First();
+  var pack = CreditLedger.PacksOf(Ada)[0];
+  pack.Adjust(2, "Two lessons taken on paper during the outage");
+  Assert.Equal(2, CreditLedger.Left(Ada));
+  var line = CreditLedger.StatementOf(Ada).First();
   Assert.Equal(CreditEntryKind.Adjusted, line.Kind);
   Assert.Equal(-3, line.Change);
   Assert.Equal(2, line.BalanceAfter);
@@ -20,73 +20,73 @@ void a_correction_sets_the_balance_within_the_pack_and_keeps_the_reason() {
 [Test(PacksSold)]
 [runas(Ola)]
 void a_correction_without_a_reason_or_out_of_range_is_refused() {
-  var pack = CreditPacksOf(Ada)[0];
-  Assert.Equal("Say why — it is kept with the change.", Assert.Throws<ValidationException>(() => AdjustCredits(pack, 2, " ")).Message);
-  Assert.Equal("A pack of 5 can hold between 0 and 5.", Assert.Throws<ValidationException>(() => AdjustCredits(pack, 6, "More")).Message);
-  Assert.Throws<ValidationException>(() => AdjustCredits(pack, -1, "Less"));
-  Assert.Equal(5, CreditsLeft(Ada));
+  var pack = CreditLedger.PacksOf(Ada)[0];
+  Assert.Equal("Say why — it is kept with the change.", Assert.Throws<ValidationException>(() => pack.Adjust(2, " ")).Message);
+  Assert.Equal("A pack of 5 can hold between 0 and 5.", Assert.Throws<ValidationException>(() => pack.Adjust(6, "More")).Message);
+  Assert.Throws<ValidationException>(() => pack.Adjust(-1, "Less"));
+  Assert.Equal(5, CreditLedger.Left(Ada));
 }
 
 [Test(PacksSold)]
 [runas(Ola)]
 void a_new_expiry_is_kept_in_the_ledger_and_ending_one_is_refused_when_past() {
-  var pack = CreditPacksOf(Ada)[0];
-  ExtendCredits(pack, DateTime.UtcNow.AddDays(90), "Goodwill after the summer closure");
-  Assert.Equal(CreditEntryKind.ExpiryChanged, CreditStatementOf(Ada).First().Kind);
-  Assert.Equal("Goodwill after the summer closure", CreditStatementOf(Ada).First().Reason);
-  Assert.Throws<ValidationException>(() => ExtendCredits(pack, DateTime.UtcNow.AddDays(-1)));
-  ExtendCredits(pack, null);
-  Assert.Null(CreditPacksOf(Ada)[0].ExpiresAt);
-  Assert.Equal(5, CreditsLeft(Ada));
+  var pack = CreditLedger.PacksOf(Ada)[0];
+  pack.Extend(DateTime.UtcNow.AddDays(90), "Goodwill after the summer closure");
+  Assert.Equal(CreditEntryKind.ExpiryChanged, CreditLedger.StatementOf(Ada).First().Kind);
+  Assert.Equal("Goodwill after the summer closure", CreditLedger.StatementOf(Ada).First().Reason);
+  Assert.Throws<ValidationException>(() => pack.Extend(DateTime.UtcNow.AddDays(-1)));
+  pack.Extend(null);
+  Assert.Null(CreditLedger.PacksOf(Ada)[0].ExpiresAt);
+  Assert.Equal(5, CreditLedger.Left(Ada));
 }
 
 [Test(PacksSold)]
 [runas(Ola)]
 void a_voided_pack_is_gone_for_good_and_voids_only_once() {
-  var pack = CreditPacksOf(Ada)[0];
-  Assert.True(VoidCredits(pack, "Refunded in money"));
-  Assert.False(VoidCredits(pack));
-  Assert.Equal(0, CreditsLeft(Ada));
-  var line = CreditStatementOf(Ada).First();
+  var pack = CreditLedger.PacksOf(Ada)[0];
+  Assert.True(pack.Void("Refunded in money"));
+  Assert.False(pack.Void());
+  Assert.Equal(0, CreditLedger.Left(Ada));
+  var line = CreditLedger.StatementOf(Ada).First();
   Assert.Equal(CreditEntryKind.Voided, line.Kind);
   Assert.Equal(-5, line.Change);
-  Assert.Throws<ValidationException>(() => AdjustCredits(pack, 3, "Back"));
-  Assert.Throws<ValidationException>(() => ExtendCredits(pack, null));
+  Assert.Throws<ValidationException>(() => pack.Adjust(3, "Back"));
+  Assert.Throws<ValidationException>(() => pack.Extend(null));
 }
 
 [Test(PacksSold)]
 [runas(Ola)]
 void the_owner_moves_lessons_to_another_student_with_the_same_terms() {
-  var pack = CreditPacksOf(Ada)[0];
-  var given = TransferCredits(pack, 2, Ben, "Ada gave two to her brother");
-  Assert.Equal(3, CreditsLeft(Ada));
-  Assert.Equal(3, CreditsLeft(Ben));
+  var pack = CreditLedger.PacksOf(Ada)[0];
+  var given = pack.Transfer(2, Ben, "Ada gave two to her brother");
+  Assert.Equal(3, CreditLedger.Left(Ada));
+  Assert.Equal(3, CreditLedger.Left(Ben));
   Assert.Equal(2, given.Granted);
   Assert.Equal(30m, given.UnitValue);
-  Assert.Equal(CreditEntryKind.TransferredOut, CreditStatementOf(Ada).First().Kind);
-  Assert.Equal(CreditEntryKind.TransferredIn, CreditStatementOf(Ben).First().Kind);
-  Assert.Throws<ValidationException>(() => TransferCredits(pack, 9, Ben));
+  Assert.Equal(CreditEntryKind.TransferredOut, CreditLedger.StatementOf(Ada).First().Kind);
+  Assert.Equal(CreditEntryKind.TransferredIn, CreditLedger.StatementOf(Ben).First().Kind);
+  Assert.Throws<ValidationException>(() => pack.Transfer(9, Ben));
 }
 
 [Test(PacksSold)]
 [runas(Ada)]
 void a_student_may_give_their_own_lessons_when_the_school_allows_it_but_not_anothers() {
-  var mine = CreditPacksOf(Ada)[0];
-  TransferCredits(mine, 1, Ben);
-  Assert.Equal(4, CreditsLeft(Ada));
+  var mine = CreditLedger.PacksOf(Ada)[0];
+  mine.Transfer(1, Ben);
+  Assert.Equal(4, CreditLedger.Left(Ada));
   runas(Ben) {
     // Ada's pack is not Ben's to read, so to him it does not exist: the call is refused before it starts.
-    Assert.Throws(() => TransferCredits(mine, 1, Ben));
-    Assert.Equal(2, CreditsLeft(Ben));
+    Assert.Throws(() => mine.Transfer(1, Ben));
+    Assert.Equal(2, CreditLedger.Left(Ben));
   }
 }
 
 [Test(PacksSold)]
 [runas(Ola)]
 void the_value_still_owed_counts_unspent_credits_at_what_each_was_paid() {
-  GrantCredits(Ben, 4, "Exam prep", DateTime.UtcNow.AddDays(10), scope: "exams", unitValue: 45m);
-  runas(Dee) { SpendCredit(Ada, "Lesson", "v1"); }
-  var owed = CreditLiabilities();
+  CreditLedger.Grant(Ben, 4, "Exam prep", DateTime.UtcNow.AddDays(10), scope: "exams", unitValue: 45m);
+  runas(Dee) { CreditLedger.SpendOne(Ada, "Lesson", "v1"); }
+  var owed = CreditLedger.Liabilities();
   var purse = owed.Single(l => l.Scope == "");
   Assert.Equal(5, purse.Credits);           // Ada's 4 left + Ben's trial lesson
   Assert.Equal(120m, purse.Value);          // the trial was free
@@ -99,29 +99,29 @@ void the_value_still_owed_counts_unspent_credits_at_what_each_was_paid() {
 [Test(PacksSold)]
 [runas(Ola)]
 void ending_a_pack_now_expires_what_is_left_into_the_ledger_once() {
-  var pack = CreditPacksOf(Ada)[0];
-  Assert.True(ExpireCredits(pack, "Term ended"));
-  Assert.False(ExpireCredits(pack));
-  Assert.Equal(0, CreditsLeft(Ada));
-  var line = CreditStatementOf(Ada).First();
+  var pack = CreditLedger.PacksOf(Ada)[0];
+  Assert.True(pack.Expire("Term ended"));
+  Assert.False(pack.Expire());
+  Assert.Equal(0, CreditLedger.Left(Ada));
+  var line = CreditLedger.StatementOf(Ada).First();
   Assert.Equal(CreditEntryKind.Expired, line.Kind);
   Assert.Equal(-5, line.Change);
   Assert.Equal(0, line.BalanceAfter);
   Assert.Equal("Term ended", line.Reason);
   Background.Settle();
   Assert.Equal(1, Heard.Count(h => h.Event == "expired" && h.Detail == "Five lessons:5"));
-  runas(Dee) { Assert.Denied(() => ExpireCredits(CreditPacksOf(Ben)[0])); }
+  runas(Dee) { Assert.Denied(() => CreditLedger.PacksOf(Ben)[0].Expire()); }
 }
 
 [Test(PacksSold)]
 [runas(Dee)]
 void the_desk_cannot_read_the_value_owed_or_change_a_pack() {
-  var pack = CreditPacksOf(Ada)[0];
-  Assert.Denied(() => CreditLiabilities());
-  Assert.Denied(() => AdjustCredits(pack, 1, "Mine"));
-  Assert.Denied(() => VoidCredits(pack));
-  Assert.Denied(() => ExtendCredits(pack, null));
-  Assert.Denied(() => GrantCredits(Dee, 100, "Free"));
-  Assert.Denied(() => TransferCredits(pack, 1, Dee));
-  Assert.Equal(5, CreditsLeft(Ada));
+  var pack = CreditLedger.PacksOf(Ada)[0];
+  Assert.Denied(() => CreditLedger.Liabilities());
+  Assert.Denied(() => pack.Adjust(1, "Mine"));
+  Assert.Denied(() => pack.Void());
+  Assert.Denied(() => pack.Extend(null));
+  Assert.Denied(() => CreditLedger.Grant(Dee, 100, "Free"));
+  Assert.Denied(() => pack.Transfer(1, Dee));
+  Assert.Equal(5, CreditLedger.Left(Ada));
 }

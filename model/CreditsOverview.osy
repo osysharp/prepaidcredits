@@ -1,0 +1,27 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Ui;
+
+/// One person's credits, read-only: what they can use, what expires soon, the packs and the statement.
+[Composable]
+public component CreditsOverview(CreditsView view) {
+  render {
+    Stack(gap: 6) {
+      Row(gap: 4, wrap: Wrapping.Wrap) {
+        Box(p: 5, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, minW: "180px", grow: 1, maxW: "320px") {
+          Metric(view.Units + " you can use", text: view.Left.ToString());
+        }
+        foreach (var s in view.Scopes) {
+          Box(p: 5, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, minW: "180px", grow: 1, maxW: "320px") {
+            Metric(s.Scope, text: s.Left.ToString());
+          }
+        }
+      }
+      foreach (var p in view.Packs.Where(x => x.ExpiresSoon).ToList()) {
+        Alert($"{view.Counted(p.Remaining)} of “{p.Label}” expire on {p.ExpiresAt.Value.ToString("d MMMM yyyy")}.", tone: Tone.Warning);
+      }
+      CreditPackList(view.Packs);
+      CreditStatement(view.Statement);
+    }
+  }
+}

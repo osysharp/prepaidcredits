@@ -1,0 +1,7 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Identity;
+
+/// A spend left the holder `Left` usable credits in `Scope` — at or under the app's `LowBalanceAt`, above none.
+[Event("Credits running low")]
+public sealed class CreditsRunningLow { public Principal Holder; public string Scope; public int Left; }

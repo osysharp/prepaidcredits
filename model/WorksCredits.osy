@@ -1,0 +1,4 @@
+namespace Osysharp.PrepaidCredits;
+
+/// Whoever works the credits desk: those who manage credits and those who spend them for others.
+virtual policy WorksCredits => ManagesCredits || SpendsCredits;

@@ -1,0 +1,10 @@
+namespace Osysharp.PrepaidCredits;
+
+/// A spend the desk may undo.
+public class CreditSpendLine {
+  public Guid Id;
+  public DateTime At;
+  public string Reason = "";
+  public int Amount;
+  public bool Refunded;
+}

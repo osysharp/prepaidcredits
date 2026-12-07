@@ -36,7 +36,7 @@ credits: anything sold — or given — as a number of uses.
 ```osy
 // app.osy
 use Osysharp.Identity@0;
-use Osysharp.PrepaidCredits@0;
+use Osysharp.PrepaidCredits@1;
 ```
 
 ```osy
@@ -50,16 +50,16 @@ policy SpendsOwnCredits => IsMember;   // a member spends their own (optional)
 app.Credits = new CreditsSetup { ExpiryNoticeDays = 14, LowBalanceAt = 2, Unit = "class", Units = "classes" };
 
 // When an order is paid — the order line as the reference, so a repeated notice grants nothing twice:
-GrantCredits(customer, 10, "Ten classes", DateTime.UtcNow.AddMonths(6), reference: "order-1041-1", unitValue: 12m);
+CreditLedger.Grant(customer, 10, "Ten classes", DateTime.UtcNow.AddMonths(6), reference: "order-1041-1", unitValue: 12m);
 
 // When a class is booked:
-var spend = SpendCredits(member, 1, "Tuesday yoga", "booking:" + booking.Id);
+var spend = CreditLedger.Spend(member, 1, "Tuesday yoga", "booking:" + booking.Id);
 if (spend == null) { /* not enough credits — nothing was spent */ }
 ```
 
-From code: `CreditsLeft(person)`, `CreditStatementOf(person)`, `RefundSpend(spend)`, `AdjustCredits(pack, 3, "why")`,
-`ExtendCredits(pack, date)`, `ExpireCredits(pack)`, `VoidCredits(pack)`, `TransferCredits(pack, 2, other)`,
-`CreditLiabilities()`. Events: `CreditsGranted`, `CreditsSpent`, `CreditsRefunded`, `CreditsRunningLow`,
+From code: `CreditLedger.Left(person)`, `CreditLedger.StatementOf(person)`, `spend.Refund()`, `pack.Adjust(3, "why")`,
+`pack.Extend(date)`, `pack.Expire()`, `pack.Void()`, `pack.Transfer(2, other)`,
+`CreditLedger.Liabilities()`. Events: `CreditsGranted`, `CreditsSpent`, `CreditsRefunded`, `CreditsRunningLow`,
 `CreditsRanOut`, `CreditsExpiringSoon`, `CreditsExpired`, `CreditsVoided`, `CreditsAdjusted`, `CreditsTransferred`.
 
 ## Pages
@@ -105,8 +105,8 @@ using Osysharp.PrepaidCredits;
 [Test(School)]
 [runas(Ola)]
 void CreditsGranted_is_heard_once_per_pack_not_per_repeat() {
-  GrantCredits(Ada, 4, "Four lessons", reference: "order-9");
-  GrantCredits(Ada, 4, "Four lessons", reference: "order-9");
+  CreditLedger.Grant(Ada, 4, "Four lessons", reference: "order-9");
+  CreditLedger.Grant(Ada, 4, "Four lessons", reference: "order-9");
   Background.Settle();
   Assert.Equal(1, Heard.Count(h => h.Event == "granted" && h.Detail == "Four lessons"));
 }
@@ -123,8 +123,8 @@ using Osysharp.Workflow;
 [Test(School)]
 [runas(Ola)]
 void the_holder_is_told_two_weeks_before_and_the_rest_expires_into_the_ledger() {
-  var pack = GrantCredits(Ada, 5, "Spring term", DateTime.UtcNow.AddDays(30));
-  runas(Dee) { SpendCredits(Ada, 2, "Two lessons", "v1"); }
+  var pack = CreditLedger.Grant(Ada, 5, "Spring term", DateTime.UtcNow.AddDays(30));
+  runas(Dee) { CreditLedger.Spend(Ada, 2, "Two lessons", "v1"); }
   Workflow.Settle(pack);
   TestClock.Advance(TimeSpan.FromDays(15));         // the notice is 14 days before: not yet
   Workflow.Settle(pack);
@@ -134,15 +134,15 @@ void the_holder_is_told_two_weeks_before_and_the_rest_expires_into_the_ledger() 
   Workflow.Settle(pack);
   Background.Settle();
   Assert.Equal(1, HeardCount("expiring"));
-  Assert.Equal(1, CreditsExpiringWithin(Ada, 14).Count);
+  Assert.Equal(1, CreditLedger.ExpiringWithin(Ada, 14).Count);
   TestClock.Advance(TimeSpan.FromDays(14));
   Workflow.Settle(pack);
   Background.Settle();
-  Assert.Equal(0, CreditsLeft(Ada));
+  Assert.Equal(0, CreditLedger.Left(Ada));
   var p = CreditPack.Single(x => x.Id == pack.Id);
   Assert.Equal(3, p.ExpiredCredits);
   Assert.Equal(CreditPackState.Ended, p.State);
-  var line = CreditStatementOf(Ada).First();
+  var line = CreditLedger.StatementOf(Ada).First();
   Assert.Equal(CreditEntryKind.Expired, line.Kind);
   Assert.Equal(-3, line.Change);
   Assert.Null(line.By);
@@ -160,11 +160,11 @@ using Osysharp.PrepaidCredits;
 [Test(School)]
 [runas(Ola)]
 void the_owner_grants_a_pack_and_the_holder_can_spend_it() {
-  var pack = GrantCredits(Ada, 10, "Ten lessons", unitValue: 28m);
+  var pack = CreditLedger.Grant(Ada, 10, "Ten lessons", unitValue: 28m);
   Assert.Equal(10, pack.Remaining);
-  Assert.Equal(10, CreditsLeft(Ada));
-  Assert.Equal(0, CreditsLeft(Ben));
-  var line = CreditStatementOf(Ada).Single();
+  Assert.Equal(10, CreditLedger.Left(Ada));
+  Assert.Equal(0, CreditLedger.Left(Ben));
+  var line = CreditLedger.StatementOf(Ada).Single();
   Assert.Equal(CreditEntryKind.Granted, line.Kind);
   Assert.Equal(10, line.Change);
   Assert.Equal(10, line.BalanceAfter);

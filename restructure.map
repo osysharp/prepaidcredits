@@ -1,0 +1,30 @@
+# restructure.map — written by `osy restructure --apply`: old key -> new key, one line per moved declaration.
+# Read by the deploy and by repository checks that key by name. Keep it until the deployed move has passed them.
+Osysharp.PrepaidCredits.AdjustCredits -> Osysharp.PrepaidCredits.CreditPack.Adjust
+Osysharp.PrepaidCredits.CountIn -> Osysharp.PrepaidCredits.CreditsView.Counted
+Osysharp.PrepaidCredits.CreditCount -> Osysharp.PrepaidCredits.CreditLedger.Counted
+Osysharp.PrepaidCredits.CreditHolderName -> Osysharp.PrepaidCredits.CreditsView.NameOf
+Osysharp.PrepaidCredits.CreditLiabilities -> Osysharp.PrepaidCredits.CreditLedger.Liabilities
+Osysharp.PrepaidCredits.CreditPacksOf -> Osysharp.PrepaidCredits.CreditLedger.PacksOf
+Osysharp.PrepaidCredits.CreditSpendsOf -> Osysharp.PrepaidCredits.CreditLedger.SpendsOf
+Osysharp.PrepaidCredits.CreditStatementOf -> Osysharp.PrepaidCredits.CreditLedger.StatementOf
+Osysharp.PrepaidCredits.CreditUnits -> Osysharp.PrepaidCredits.CreditLedger.Units
+Osysharp.PrepaidCredits.CreditsExpiringWithin -> Osysharp.PrepaidCredits.CreditLedger.ExpiringWithin
+Osysharp.PrepaidCredits.CreditsLeft -> Osysharp.PrepaidCredits.CreditLedger.Left
+Osysharp.PrepaidCredits.CreditsRunBySystem -> Osysharp.PrepaidCredits.CreditLedger.RunBySystem
+Osysharp.PrepaidCredits.CreditsViewOf -> Osysharp.PrepaidCredits.CreditsView.ForHolder
+Osysharp.PrepaidCredits.EraseCreditsOf -> Osysharp.PrepaidCredits.CreditLedger.Erase
+Osysharp.PrepaidCredits.ExpireCreditPack -> Osysharp.PrepaidCredits.CreditPack.Lapse
+Osysharp.PrepaidCredits.ExpireCredits -> Osysharp.PrepaidCredits.CreditPack.Expire
+Osysharp.PrepaidCredits.ExtendCredits -> Osysharp.PrepaidCredits.CreditPack.Extend
+Osysharp.PrepaidCredits.FindCreditHolders -> Osysharp.PrepaidCredits.CreditsView.FindHolders
+Osysharp.PrepaidCredits.GrantCredits -> Osysharp.PrepaidCredits.CreditLedger.Grant
+Osysharp.PrepaidCredits.MyCreditsView -> Osysharp.PrepaidCredits.CreditsView.Mine
+Osysharp.PrepaidCredits.RefundSpend -> Osysharp.PrepaidCredits.CreditSpend.Refund
+Osysharp.PrepaidCredits.SpendCredit -> Osysharp.PrepaidCredits.CreditLedger.SpendOne
+Osysharp.PrepaidCredits.SpendCredits -> Osysharp.PrepaidCredits.CreditLedger.Spend
+Osysharp.PrepaidCredits.TransferCredits -> Osysharp.PrepaidCredits.CreditPack.Transfer
+Osysharp.PrepaidCredits.UntilCreditExpiry -> Osysharp.PrepaidCredits.CreditPack.UntilExpiry
+Osysharp.PrepaidCredits.UntilCreditNotice -> Osysharp.PrepaidCredits.CreditPack.UntilNotice
+Osysharp.PrepaidCredits.UsableCreditPacks -> Osysharp.PrepaidCredits.CreditLedger.UsablePacks
+Osysharp.PrepaidCredits.VoidCredits -> Osysharp.PrepaidCredits.CreditPack.Void

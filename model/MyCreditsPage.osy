@@ -1,0 +1,24 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Ui;
+
+// The kit's pages, served at its routes in every app that uses it — in the app's own shell and theme:
+//
+//     /credits               MyCreditsPage      what the signed-in person (and whoever they act for) can spend
+//     /staff/credits         CreditsDeskPage    find a person; spend, refund, grant, correct, extend, void, move
+//     /staff/credits/owed    CreditsOwedPage    the value of every credit still unspent, by scope
+//
+// ⚑ AN APP TAKES ONE OVER by declaring a component of the same name — with a `[Route]` of its own it is served there
+//   instead; without one, the address is not served. The parts (`CreditsOverview`, `CreditsDesk`, `CreditsOwed`) are
+//   `[Composable]`, for a page of the app's own. Every colour, face and size is a theme token, so a look re-skins them.
+
+/// The signed-in person's credits: what they can spend, what expires soon, their packs and their statement.
+[Route("/credits")] [Layout(WorkspaceFrame)] [Render(CSR)] [Title("Your credits")]
+public component MyCreditsPage() {
+  render {
+    Stack(gap: 6, w: "100%", maxW: "960px") {
+      PageHead("Your credits", subtitle: "What you can use, what expires soon, and every change.");
+      MyCredits();
+    }
+  }
+}

@@ -1,0 +1,236 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Identity;
+using Osysharp.Workflow;
+
+/// A pack of prepaid credits held by one person. `Remaining` never goes below 0 nor above `Granted`, and changes only
+/// through the kit's functions — whoever the caller is.
+// Any signed-in person may hold credits, so the holder's own rule is asked of every caller by design.
+[SuppressWarning("cost-row-rule-asked-of-every-caller")]
+public entity CreditPack {
+  [Required, Immutable] Principal Holder;
+  /// What the pack is — "Ten classes", "Welcome gift".
+  [Required, Immutable, MaxLength(120)] string Label;
+  [Immutable, Min(1)] int Granted = 1;
+  [Min(0), ConcurrencyCheck] int Remaining = 0;
+  /// Only spends naming this scope draw from the pack; "" is the general purse.
+  [Immutable, MaxLength(80)] string Scope = "";
+  /// What one credit was paid — what the unspent ones are worth (`CreditLiability`). 0 for a gift.
+  [Immutable, Min(0)] decimal UnitValue = 0;
+  [Immutable] DateTime GrantedAt = DateTime.UtcNow;
+  /// After this instant nothing in the pack can be spent. Null: it never expires.
+  DateTime? ExpiresAt;
+  /// Voided: its credits are gone for good.
+  bool Voided = false;
+  /// Credits that were still in it when it expired.
+  [Min(0)] int ExpiredCredits = 0;
+  /// Makes a grant idempotent: the same reference never makes a second pack — an order line, a pass.
+  [Unique, Immutable, MaxLength(200)] string? Reference;
+  /// Who granted it (null for the system — a purchase, a renewal).
+  [Immutable] Principal? GrantedBy;
+  CreditPackState State;          // no default — CreditPackLife owns it
+
+  invariant Remaining <= Granted message "A pack can never hold more credits than were granted.";
+
+  security {
+    allow read when IsAuthenticated where ActsForCreditHolder(Holder);
+    allow read when WorksCredits;
+    allow create when ManagesCredits || IsAuthenticated;
+    allow update when WorksCredits;
+    allow update when SpendsOwnCredits where ActsForCreditHolder(Holder);
+    deny create except via CreditLedger.Grant, Transfer;
+    deny update Remaining except via CreditLedger.Spend, CreditSpend.Refund, Adjust, Void, Transfer, Expire, Lapse;
+    deny update ExpiredCredits except via Expire, Lapse;
+    deny update Voided except via Void;
+    deny update ExpiresAt except via Extend, Expire;
+    allow delete when ManagesCredits;
+    deny delete except via CreditLedger.Erase;
+  }
+
+  /// How long until the holder is told the pack expires soon: its expiry less the notice, from now (never below zero).
+  internal TimeSpan UntilNotice() {
+    if (this.ExpiresAt == null) { return TimeSpan.FromDays(36500); }
+    var at = this.ExpiresAt.Value.AddDays(-App.Setting<CreditsSetup>().ExpiryNoticeDays);
+    var now = DateTime.UtcNow;
+    return at <= now ? TimeSpan.Zero : at - now;
+  }
+
+  /// How long until the pack expires, from now (never below zero).
+  internal TimeSpan UntilExpiry() {
+    if (this.ExpiresAt == null) { return TimeSpan.FromDays(36500); }
+    var now = DateTime.UtcNow;
+    return this.ExpiresAt.Value <= now ? TimeSpan.Zero : this.ExpiresAt.Value - now;
+  }
+
+  /// The pack expired: what is left in it leaves the balance, with a line in the ledger. Run by the pack's life alone —
+  /// its clock is the only caller, and it is named beside the kit's other ways a pack's credits change
+  /// (`CreditPack`'s and `CreditEntry`'s `except via`).
+  [Server, Authorize(ManagesCredits)]
+  public void Lapse() {
+    var left = this.Remaining;
+    if (left == 0 || this.Voided) { return; }
+    this.ExpiredCredits = left;
+    this.Remaining = 0;
+    new CreditEntry { Holder = this.Holder, Pack = this, Kind = CreditEntryKind.Expired, Change = -left,
+                      BalanceAfter = CreditLedger.Left(this.Holder, this.Scope), Reason = "Expired " + this.ExpiresAt.Value.ToString("d MMM yyyy") };
+    Raise(new CreditsExpired { Pack = this, Credits = left });
+  }
+
+  // ── what staff change, always with a reason ─────────────────────────────────────────────────────────────────────────
+
+  /// Set a pack's remaining credits to `remaining` (0 … Granted) — a correction, kept in the ledger with `reason`.
+  /// Throws the sentence to show when there is no reason, the number is out of range, or the pack has ended.
+  [Server, Authorize(ManagesCredits)]
+  public void Adjust(int remaining, string reason) {
+    if (reason.Trim() == "") { throw new ValidationException("Say why — it is kept with the change."); }
+    var fresh = CreditPack.Single(p => p.Id == this.Id);
+    if (fresh.Voided || fresh.State == CreditPackState.Ended) { throw new ValidationException("This pack has ended; grant a new one instead."); }
+    if (remaining < 0 || remaining > fresh.Granted) {
+      throw new ValidationException($"A pack of {fresh.Granted} can hold between 0 and {fresh.Granted}.");
+    }
+    var change = remaining - fresh.Remaining;
+    if (change == 0) { return; }
+    var before = CreditLedger.Left(fresh.Holder, fresh.Scope);
+    var counts = fresh.ExpiresAt == null || fresh.ExpiresAt > DateTime.UtcNow;
+    fresh.Remaining = remaining;
+    new CreditEntry { Holder = fresh.Holder, Pack = fresh, Kind = CreditEntryKind.Adjusted, Change = change,
+                      BalanceAfter = counts ? before + change : before, Reason = reason.Trim(), By = CurrentPrincipal() };
+    UnitOfWork.Commit();
+    Raise(new CreditsAdjusted { Pack = fresh, Change = change });
+  }
+
+  /// Change when a pack expires (null: never) — a goodwill extension, a correction — kept in the ledger with `reason`.
+  /// Throws the sentence to show for a pack that has already ended, or an expiry already past.
+  [Server, Authorize(ManagesCredits)]
+  public void Extend(DateTime? expiresAt, string reason = "") {
+    var fresh = CreditPack.Single(p => p.Id == this.Id);
+    if (fresh.Voided || fresh.State == CreditPackState.Ended) {
+      throw new ValidationException("This pack has ended — its credits cannot come back; grant a new pack instead.");
+    }
+    if (expiresAt != null && expiresAt <= DateTime.UtcNow) { throw new ValidationException("That expiry has already passed."); }
+    fresh.ExpiresAt = expiresAt;
+    new CreditEntry { Holder = fresh.Holder, Pack = fresh, Kind = CreditEntryKind.ExpiryChanged, Change = 0,
+                      BalanceAfter = CreditLedger.Left(fresh.Holder, fresh.Scope),
+                      Reason = reason.Trim() != "" ? reason.Trim() : (expiresAt == null ? "Never expires" : "Expires " + expiresAt.Value.ToString("d MMM yyyy")),
+                      By = CurrentPrincipal() };
+    UnitOfWork.Commit();
+    CreditPackLife.RaiseExpiryChanged(fresh);
+  }
+
+  /// End a pack now — the credits left in it expire, with a line in the ledger, exactly as they would at its expiry: the
+  /// pass they belonged to ended, the term is over. False when it had already ended.
+  [Server, Authorize(ManagesCredits)]
+  public bool Expire(string reason = "") {
+    var fresh = CreditPack.Single(p => p.Id == this.Id);
+    if (fresh.Voided || fresh.State == CreditPackState.Ended || (fresh.ExpiresAt != null && fresh.ExpiresAt <= DateTime.UtcNow)) {
+      return false;
+    }
+    var left = fresh.Remaining;
+    var before = CreditLedger.Left(fresh.Holder, fresh.Scope);
+    var now = DateTime.UtcNow;
+    fresh.ExpiresAt = now;
+    fresh.ExpiredCredits = left;
+    fresh.Remaining = 0;
+    new CreditEntry { Holder = fresh.Holder, Pack = fresh, Kind = CreditEntryKind.Expired, Change = -left,
+                      BalanceAfter = before - left,
+                      Reason = reason.Trim() != "" ? reason.Trim() : "Ended " + now.ToString("d MMM yyyy"), By = CurrentPrincipal() };
+    UnitOfWork.Commit();
+    CreditPackLife.RaiseExpiryChanged(fresh);
+    if (left > 0) { Raise(new CreditsExpired { Pack = fresh, Credits = left }); }
+    return true;
+  }
+
+  /// Void a pack: its credits are gone for good — sold in error, refunded in money. False when it was already void.
+  [Server, Authorize(ManagesCredits)]
+  public bool Void(string reason = "") {
+    var fresh = CreditPack.Single(p => p.Id == this.Id);
+    if (fresh.Voided) { return false; }
+    var counts = fresh.State != CreditPackState.Ended && (fresh.ExpiresAt == null || fresh.ExpiresAt > DateTime.UtcNow);
+    var before = CreditLedger.Left(fresh.Holder, fresh.Scope);
+    var lost = fresh.Remaining;
+    try {
+      fresh.Voided = true;
+      fresh.Remaining = 0;
+      new CreditEntry { Holder = fresh.Holder, Pack = fresh, Kind = CreditEntryKind.Voided, Change = -lost,
+                        BalanceAfter = counts ? before - lost : before, Reason = reason.Trim(), By = CurrentPrincipal() };
+      UnitOfWork.Commit();
+    } catch (ConflictException e) {
+      UnitOfWork.Discard();
+      return false;
+    }
+    CreditPackLife.RaiseVoid(fresh);
+    Raise(new CreditsVoided { Pack = fresh });
+    return true;
+  }
+
+  /// Move `count` credits of this pack to `to`: they leave the pack and arrive as a new pack of theirs, with the same expiry,
+  /// scope and value. Staff who manage credits may move anybody's; a holder may give their own when the app allows it
+  /// (`CreditsSetup.HoldersMayTransfer`). Answers the recipient's new pack; throws the sentence to show otherwise.
+  [Server, Authorize(IsAuthenticated)]
+  public CreditPack Transfer(int count, Principal to, string reason = "") {
+    var fresh = CreditPack.Single(p => p.Id == this.Id);
+    if (!CreditLedger.RunBySystem() && !ManagesCredits && !(App.Setting<CreditsSetup>().HoldersMayTransfer && ActsForCreditHolder(fresh.Holder))) {
+      throw new NotAuthorized("Only staff who manage credits can move them.");
+    }
+    if (to.Id == fresh.Holder.Id) { throw new ValidationException("They already hold these."); }
+    if (count < 1) { throw new ValidationException("Move at least one."); }
+    var now = DateTime.UtcNow;
+    if (fresh.Voided || fresh.State == CreditPackState.Ended || (fresh.ExpiresAt != null && fresh.ExpiresAt <= now)) {
+      throw new ValidationException("This pack has ended; its credits cannot move.");
+    }
+    if (count > fresh.Remaining) { throw new ValidationException($"The pack holds {CreditLedger.Counted(fresh.Remaining)}."); }
+    var fromBefore = CreditLedger.Left(fresh.Holder, fresh.Scope);
+    var toBefore = CreditLedger.Left(to, fresh.Scope);
+    var note = reason.Trim();
+    fresh.Remaining = fresh.Remaining - count;
+    var given = new CreditPack {
+      Holder = to, Label = fresh.Label, Granted = count, Remaining = count, ExpiresAt = fresh.ExpiresAt, Scope = fresh.Scope,
+      UnitValue = fresh.UnitValue, GrantedBy = CurrentPrincipal()
+    };
+    new CreditEntry { Holder = fresh.Holder, Pack = fresh, Kind = CreditEntryKind.TransferredOut, Change = -count,
+                      BalanceAfter = fromBefore - count, Reason = note != "" ? note : "To " + to.DisplayName, By = CurrentPrincipal() };
+    new CreditEntry { Holder = to, Pack = given, Kind = CreditEntryKind.TransferredIn, Change = count,
+                      BalanceAfter = toBefore + count, Reason = note != "" ? note : "From " + fresh.Holder.DisplayName, By = CurrentPrincipal() };
+    UnitOfWork.Commit();
+    Raise(new CreditsTransferred { From = fresh, To = given });
+    return given;
+  }
+}
+
+// Each pack's life, as the system: the notice before it expires (`CreditsExpiringSoon`, `ExpiryNoticeDays` ahead), and
+// the expiry itself — the credits still in it leave the balance, with a line in the ledger (`CreditsExpired`).
+//
+// ⚑ THE CLOCKS ARE MEASURED FROM NOW, EVERY TIME A STATE IS ENTERED: a changed expiry (`CreditPack.Extend`) re-enters the
+//   state, so the notice and the expiry move with it. A pack that never expires waits a century, harmlessly.
+
+public workflow CreditPackLife {
+  Tracks    = CreditPack.State;
+  Autostart = true;
+  Initial   = Live;
+
+  /// The pack's expiry changed — the clocks start over from the new one.
+  event ExpiryChanged();
+  /// The pack was voided.
+  event Void();
+
+  state Live {
+    Expire { Within = this.Item.UntilNotice(); }
+    on Expire {
+      if (this.Item.Remaining > 0 && !this.Item.Voided && App.Setting<CreditsSetup>().ExpiryNoticeDays > 0) {
+        Raise(new CreditsExpiringSoon { Pack = this.Item });
+      }
+      goto Expiring;
+    }
+    on ExpiryChanged { goto Live; }
+    on Void { goto Ended; }
+  }
+
+  state Expiring {
+    Expire { Within = this.Item.UntilExpiry(); }
+    on Expire { this.Item.Lapse(); goto Ended; }
+    on ExpiryChanged { goto Live; }
+    on Void { goto Ended; }
+  }
+
+  terminal success Ended { }
+}

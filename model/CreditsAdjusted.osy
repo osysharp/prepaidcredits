@@ -1,0 +1,5 @@
+namespace Osysharp.PrepaidCredits;
+
+/// Staff set a pack's balance by hand.
+[Event("Credits adjusted")]
+public sealed class CreditsAdjusted { public CreditPack Pack; public int Change; }

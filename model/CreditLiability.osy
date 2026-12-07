@@ -1,0 +1,17 @@
+namespace Osysharp.PrepaidCredits;
+
+// What changes a balance — every function that does writes its own line in the ledger, in the same commit — and what
+// reads one.
+
+/// What the unspent, unexpired credits are worth, by scope — prepaid value still owed (deferred revenue).
+public class CreditLiability {
+  public string Scope = "";
+  /// Usable credits across every holder.
+  public int Credits;
+  /// Their value at what each was paid (`UnitValue`).
+  public decimal Value;
+  /// How many people hold some.
+  public int Holders;
+  /// Of `Credits`, how many expire within 30 days.
+  public int ExpiringIn30Days;
+}

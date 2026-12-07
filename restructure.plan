@@ -1,0 +1,241 @@
+# restructure.plan — Osysharp.PrepaidCredits
+# Written by `osy restructure --plan`. It changes no source: review it in a diff, then choose
+#   a home: add `pin <Name> -> <Type>` under "pins";
+#   a name: edit the third column of its line in the rename list;
+#   a class or an actor stays a type where it is: add `keep <Name>` under "pins";
+#   a narrower member: add `private <Name>` or `internal <Name>` under "pins" (the tool never narrows by itself).
+# Run `osy restructure --plan` again: it keeps your lines and checks each one.
+# `osy restructure --apply` moves exactly the rows below, and refuses a plan the code no longer gives.
+#
+# folder: the whole package
+# 67 declarations: 29 given a home (9 as instance members, 1 beside their type), 0 tied, 0 with no home, 38 stay.
+# names: 28 renamed, 0 need a name, 0 keep theirs.
+
+## dependents — 10 projects use the package: read for what they name, rewritten by --apply, checked and tested with it
+../memberships                        package
+../memberships/tests                  app
+../offer-sales-memberships            package
+../offer-sales-memberships/tests      app
+../offer-sales-prepaid-credits        package
+../offer-sales-prepaid-credits/tests  app
+../privacy-memberships                package
+../privacy-memberships/tests          app
+../privacy-prepaid-credits            package
+../privacy-prepaid-credits/tests      app
+
+## docs — 3 pages read, 8 osy samples: rewritten by --apply through the same map; a part of a sample that does not parse is left as it is
+../../Docs/reference/ui/memberships-kit.md
+../../Docs/reference/ui/prepaid-credits-kit.md
+README.md
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/memberships-kit.md:49
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/prepaid-credits-kit.md:47
+# left untouched, does not parse as Osy#: README.md:37
+
+## prose that may name a moved declaration — bare words, not rewritten: read each, and rewrite the ones that mean it
+# ../../Docs/reference/ui/prepaid-credits-kit.md:13: AdjustCredits
+# ../../Docs/reference/ui/prepaid-credits-kit.md:13: ExpireCredits
+# ../../Docs/reference/ui/prepaid-credits-kit.md:13: ExtendCredits
+# ../../Docs/reference/ui/prepaid-credits-kit.md:13: GrantCredits
+# ../../Docs/reference/ui/prepaid-credits-kit.md:13: RefundSpend
+# ../../Docs/reference/ui/prepaid-credits-kit.md:13: SpendCredit
+# ../../Docs/reference/ui/prepaid-credits-kit.md:13: SpendCredits
+# ../../Docs/reference/ui/prepaid-credits-kit.md:13: VoidCredits
+# ../../Docs/reference/ui/prepaid-credits-kit.md:14: CreditPacksOf
+# ../../Docs/reference/ui/prepaid-credits-kit.md:14: CreditSpendsOf
+# ../../Docs/reference/ui/prepaid-credits-kit.md:14: CreditStatementOf
+# ../../Docs/reference/ui/prepaid-credits-kit.md:14: CreditsExpiringWithin
+# ../../Docs/reference/ui/prepaid-credits-kit.md:14: CreditsLeft
+# ../../Docs/reference/ui/prepaid-credits-kit.md:14: TransferCredits
+# ../../Docs/reference/ui/prepaid-credits-kit.md:15: CreditLiabilities
+# ../../Docs/reference/ui/prepaid-credits-kit.md:18: EraseCreditsOf
+
+## homes — name, kind, home, as; why; how many references name it
+AdjustCredits           function  -> CreditPack          instance (pack)     # first parameter · 11 references in 6 files
+CountIn                 function  -> CreditsView         static              # pinned · 8 references in 1 file
+CreditCount             function  -> CreditLedger        static              # pinned · 1 reference in 1 file
+CreditHolderName        function  -> CreditsView         static              # pinned · 3 references in 1 file
+CreditLiabilities       function  -> CreditLedger        static              # pinned · 3 references in 2 files
+CreditPacksOf           function  -> CreditLedger        static              # pinned · 26 references in 8 files
+CreditSpendsOf          function  -> CreditLedger        static              # pinned · 5 references in 4 files
+CreditStatementOf       function  -> CreditLedger        static              # pinned · 22 references in 7 files
+CreditUnits             function  -> CreditLedger        static              # pinned · 1 reference in 1 file
+CreditsExpiringWithin   function  -> CreditLedger        static              # pinned · 1 reference in 1 file
+CreditsLeft             function  -> CreditLedger        static              # pinned · 58 references in 10 files
+CreditsRunBySystem      function  -> CreditLedger        static              # pinned · 3 references in 1 file
+CreditsViewOf           function  -> CreditsView         static              # pinned · 2 references in 1 file
+EraseCreditsOf          function  -> CreditLedger        static              # pinned · 4 references in 3 files
+ExpireCreditPack        function  -> CreditPack          instance (pack)     # first parameter · 4 references in 2 files
+ExpireCredits           function  -> CreditPack          instance (pack)     # first parameter · 8 references in 4 files
+ExtendCredits           function  -> CreditPack          instance (pack)     # first parameter · 10 references in 5 files
+FindCreditHolders       function  -> CreditsView         static              # pinned · 2 references in 1 file
+GrantCredits            function  -> CreditLedger        static              # pinned · 25 references in 11 files
+MyCreditsView           function  -> CreditsView         static              # pinned · 1 reference in 1 file
+RefundSpend             function  -> CreditSpend         instance (spend)    # first parameter · 13 references in 7 files
+SpendCredit             function  -> CreditLedger        static              # pinned · 25 references in 6 files
+SpendCredits            function  -> CreditLedger        static              # pinned · 21 references in 11 files
+TransferCredits         function  -> CreditPack          instance (pack)     # first parameter · 11 references in 6 files
+UntilCreditExpiry       function  -> CreditPack          instance (pack)     # first parameter · 1 reference in 1 file
+UntilCreditNotice       function  -> CreditPack          instance (pack)     # first parameter · 1 reference in 1 file
+UsableCreditPacks       function  -> CreditLedger        static              # pinned · 1 reference in 1 file
+VoidCredits             function  -> CreditPack          instance (pack)     # first parameter · 12 references in 8 files
+
+## beside — a workflow stays its own type, in its tracked entity's file
+CreditPackLife          workflow  -> CreditPack          # it tracks CreditPack; a workflow stays its own type
+
+## files — each goes to a file of its own, named after it, beside the one it leaves (the layout: a file is about one thing)
+ManagesCredits          policy    -> model/ManagesCredits.osy # from model/Credits.osy
+SpendsCredits           policy    -> model/SpendsCredits.osy # from model/Credits.osy
+SpendsOwnCredits        policy    -> model/SpendsOwnCredits.osy # from model/Credits.osy
+ActsForCreditHolder     policy    -> model/ActsForCreditHolder.osy # from model/Credits.osy
+WorksCredits            policy    -> model/WorksCredits.osy  # from model/Credits.osy
+CreditsSetup            class     -> model/CreditsSetup.osy  # from model/Credits.osy
+CreditPackState         enum      -> model/CreditPackState.osy # from model/Credits.osy
+CreditSpend             entity    -> model/CreditSpend.osy   # from model/Credits.osy
+CreditEntryKind         enum      -> model/CreditEntryKind.osy # from model/Credits.osy
+CreditEntry             entity    -> model/CreditEntry.osy   # from model/Credits.osy
+CreditsGranted          class     -> model/CreditsGranted.osy # from model/Credits.osy
+CreditsSpent            class     -> model/CreditsSpent.osy  # from model/Credits.osy
+CreditsRefunded         class     -> model/CreditsRefunded.osy # from model/Credits.osy
+CreditsRunningLow       class     -> model/CreditsRunningLow.osy # from model/Credits.osy
+CreditsRanOut           class     -> model/CreditsRanOut.osy # from model/Credits.osy
+CreditsExpiringSoon     class     -> model/CreditsExpiringSoon.osy # from model/Credits.osy
+CreditsExpired          class     -> model/CreditsExpired.osy # from model/Credits.osy
+CreditsVoided           class     -> model/CreditsVoided.osy # from model/Credits.osy
+CreditsAdjusted         class     -> model/CreditsAdjusted.osy # from model/Credits.osy
+CreditsTransferred      class     -> model/CreditsTransferred.osy # from model/Credits.osy
+CreditLiability         class     -> model/CreditLiability.osy # from model/Ledger.osy
+MyCreditsPage           component -> model/MyCreditsPage.osy # from model/Pages.osy
+CreditsDeskPage         component -> model/CreditsDeskPage.osy # from model/Pages.osy
+CreditsOwedPage         component -> model/CreditsOwedPage.osy # from model/Pages.osy
+CreditsView             class     -> model/CreditsView.osy   # from model/Pages.osy
+CreditScopeLeft         class     -> model/CreditScopeLeft.osy # from model/Pages.osy
+CreditPackLine          class     -> model/CreditPackLine.osy # from model/Pages.osy
+CreditStatementLine     class     -> model/CreditStatementLine.osy # from model/Pages.osy
+CreditSpendLine         class     -> model/CreditSpendLine.osy # from model/Pages.osy
+CreditHolderLine        class     -> model/CreditHolderLine.osy # from model/Pages.osy
+MyCredits               component -> model/MyCredits.osy     # from model/Pages.osy
+CreditsOverview         component -> model/CreditsOverview.osy # from model/Pages.osy
+CreditPackList          component -> model/CreditPackList.osy # from model/Pages.osy
+CreditStatement         component -> model/CreditStatement.osy # from model/Pages.osy
+CreditsDesk             component -> model/CreditsDesk.osy   # from model/Pages.osy
+CreditsOwed             component -> model/CreditsOwed.osy   # from model/Pages.osy
+
+## stays
+ActsForCreditHolder     policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+CreditEntry             entity    # a type of its own
+CreditEntryKind         enum      # an enum keeps its name and place (it may type a stored field)
+CreditHolderLine        class     # kept a type of its own: your `keep` line
+CreditLedger            class     # a class with behaviour stays its own type
+CreditLiability         class     # kept a type of its own: your `keep` line
+CreditPack              entity    # a type of its own
+CreditPackLine          class     # kept a type of its own: your `keep` line
+CreditPackList          component # a type of its own
+CreditPackState         enum      # an enum keeps its name and place (it may type a stored field)
+CreditScopeLeft         class     # kept a type of its own: your `keep` line
+CreditSpend             entity    # a type of its own
+CreditSpendLine         class     # kept a type of its own: your `keep` line
+CreditStatement         component # a type of its own
+CreditStatementLine     class     # kept a type of its own: your `keep` line
+CreditsAdjusted         class     # its full name is a stored key — every event raised keeps `Osysharp.PrepaidCredits.CreditsAdjusted`, and its webhook name is made from it — and no migration line renames one
+CreditsDesk             component # a type of its own
+CreditsDeskPage         component # a type of its own
+CreditsExpired          class     # its full name is a stored key — every event raised keeps `Osysharp.PrepaidCredits.CreditsExpired`, and its webhook name is made from it — and no migration line renames one
+CreditsExpiringSoon     class     # its full name is a stored key — every event raised keeps `Osysharp.PrepaidCredits.CreditsExpiringSoon`, and its webhook name is made from it — and no migration line renames one
+CreditsGranted          class     # its full name is a stored key — every event raised keeps `Osysharp.PrepaidCredits.CreditsGranted`, and its webhook name is made from it — and no migration line renames one
+CreditsOverview         component # a type of its own
+CreditsOwed             component # a type of its own
+CreditsOwedPage         component # a type of its own
+CreditsRanOut           class     # its full name is a stored key — every event raised keeps `Osysharp.PrepaidCredits.CreditsRanOut`, and its webhook name is made from it — and no migration line renames one
+CreditsRefunded         class     # its full name is a stored key — every event raised keeps `Osysharp.PrepaidCredits.CreditsRefunded`, and its webhook name is made from it — and no migration line renames one
+CreditsRunningLow       class     # its full name is a stored key — every event raised keeps `Osysharp.PrepaidCredits.CreditsRunningLow`, and its webhook name is made from it — and no migration line renames one
+CreditsSetup            class     # its full name is a stored key — `Osysharp.PrepaidCredits.CreditsSetup.<Field>` keys the organization's policy rules and their exceptions — and no migration line renames one
+CreditsSpent            class     # its full name is a stored key — every event raised keeps `Osysharp.PrepaidCredits.CreditsSpent`, and its webhook name is made from it — and no migration line renames one
+CreditsTransferred      class     # its full name is a stored key — every event raised keeps `Osysharp.PrepaidCredits.CreditsTransferred`, and its webhook name is made from it — and no migration line renames one
+CreditsView             class     # a class the plan gives members stays its own type
+CreditsVoided           class     # its full name is a stored key — every event raised keeps `Osysharp.PrepaidCredits.CreditsVoided`, and its webhook name is made from it — and no migration line renames one
+ManagesCredits          policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+MyCredits               component # a type of its own
+MyCreditsPage           component # a type of its own
+SpendsCredits           policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+SpendsOwnCredits        policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+WorksCredits            policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+
+## ties — nothing is guessed: each stays where it is until you pin it
+
+## no home — nothing ties it to one of the folder's types; it stays
+
+## could be instance — its first parameter is its home, but it is published by name, a saga undo calls it, it has overloads, a caller passes null or it is [JudgedFor] a parameter, so it stays static
+
+## could be private — every reference is inside its home; the tool never narrows, a reviewer may (`private <Name>` under "pins")
+CreditHolderName
+UntilCreditExpiry
+UntilCreditNotice
+UsableCreditPacks
+
+## internal components — public, and drawn only by the package's own components: --apply writes `internal component` (a public component is the package's surface; draw it from an app, or name it in the package's docs, to keep it public)
+MyCredits               # drawn only by MyCreditsPage
+CreditPackList          # drawn only by CreditsOverview
+CreditStatement         # drawn only by CreditsOverview
+
+## pins
+pin CountIn -> CreditsView
+pin CreditCount -> CreditLedger
+pin CreditHolderName -> CreditsView
+pin CreditLiabilities -> CreditLedger
+pin CreditPacksOf -> CreditLedger
+pin CreditSpendsOf -> CreditLedger
+pin CreditStatementOf -> CreditLedger
+pin CreditUnits -> CreditLedger
+pin CreditsExpiringWithin -> CreditLedger
+pin CreditsLeft -> CreditLedger
+pin CreditsRunBySystem -> CreditLedger
+pin CreditsViewOf -> CreditsView
+pin EraseCreditsOf -> CreditLedger
+pin FindCreditHolders -> CreditsView
+pin GrantCredits -> CreditLedger
+pin MyCreditsView -> CreditsView
+pin SpendCredit -> CreditLedger
+pin SpendCredits -> CreditLedger
+pin UsableCreditPacks -> CreditLedger
+keep CreditHolderLine
+keep CreditLiability
+keep CreditPackLine
+keep CreditScopeLeft
+keep CreditSpendLine
+keep CreditStatementLine
+internal CreditCount
+internal CreditHolderName
+internal CreditsRunBySystem
+internal UntilCreditExpiry
+internal UntilCreditNotice
+internal UsableCreditPacks
+
+## rename list — old name, the tool's proposal, the name it gets. Edit the third column to choose another.
+AdjustCredits           pack.AdjustCredits                  pack.Adjust                         # yours
+CountIn                 CreditsView.CountIn                 CreditsView.Counted                 # yours
+CreditCount             CreditLedger.CreditCount            CreditLedger.Counted                # needs a name: one word (candidate `Count`); yours
+CreditHolderName        CreditsView.CreditHolderName        CreditsView.NameOf                  # yours
+CreditLiabilities       CreditLedger.CreditLiabilities      CreditLedger.Liabilities            # needs a name: one word (candidate `Liabilities`); yours
+CreditPacksOf           CreditLedger.PacksOf                CreditLedger.PacksOf
+CreditSpendsOf          CreditLedger.SpendsOf               CreditLedger.SpendsOf
+CreditStatementOf       CreditLedger.StatementOf            CreditLedger.StatementOf
+CreditUnits             CreditLedger.CreditUnits            CreditLedger.Units                  # needs a name: one word (candidate `Units`); yours
+CreditsExpiringWithin   CreditLedger.CreditsExpiringWithin  CreditLedger.ExpiringWithin         # yours
+CreditsLeft             CreditLedger.CreditsLeft            CreditLedger.Left                   # yours
+CreditsRunBySystem      CreditLedger.CreditsRunBySystem     CreditLedger.RunBySystem            # yours
+CreditsViewOf           CreditsView.CreditsViewOf           CreditsView.ForHolder               # needs a name: a lone preposition (`Of`); yours
+EraseCreditsOf          CreditLedger.EraseCreditsOf         CreditLedger.Erase                  # yours
+ExpireCreditPack        pack.ExpireCreditPack               pack.Lapse                          # needs a name: one word (candidate `Expire`); yours
+ExpireCredits           pack.ExpireCredits                  pack.Expire                         # yours
+ExtendCredits           pack.ExtendCredits                  pack.Extend                         # yours
+FindCreditHolders       CreditsView.FindCreditHolders       CreditsView.FindHolders             # yours
+GrantCredits            CreditLedger.GrantCredits           CreditLedger.Grant                  # yours
+MyCreditsView           CreditsView.MyCreditsView           CreditsView.Mine                    # needs a name: one word (candidate `My`); yours
+RefundSpend             spend.RefundSpend                   spend.Refund                        # yours
+SpendCredit             CreditLedger.SpendCredit            CreditLedger.SpendOne               # yours
+SpendCredits            CreditLedger.SpendCredits           CreditLedger.Spend                  # yours
+TransferCredits         pack.TransferCredits                pack.Transfer                       # yours
+UntilCreditExpiry       pack.UntilCreditExpiry              pack.UntilExpiry                    # yours
+UntilCreditNotice       pack.UntilCreditNotice              pack.UntilNotice                    # yours
+UsableCreditPacks       CreditLedger.UsableCreditPacks      CreditLedger.UsablePacks            # yours
+VoidCredits             pack.VoidCredits                    pack.Void                           # yours

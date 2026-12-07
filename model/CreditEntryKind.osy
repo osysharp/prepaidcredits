@@ -1,0 +1,14 @@
+namespace Osysharp.PrepaidCredits;
+
+/// What happened to a pack, as the ledger says it. ⚠ Appended, never inserted.
+public enum CreditEntryKind {
+  [Label("Granted")] Granted,
+  [Label("Spent")] Spent,
+  [Label("Refunded")] Refunded,
+  [Label("Adjusted")] Adjusted,
+  [Label("Expiry changed")] ExpiryChanged,
+  [Label("Expired")] Expired,
+  [Label("Voided")] Voided,
+  [Label("Given away")] TransferredOut,
+  [Label("Received")] TransferredIn,
+}

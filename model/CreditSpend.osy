@@ -1,0 +1,71 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Identity;
+
+/// One spend: some credits used, by reference, for a reason — and, when it is undone, when and by whom.
+// Any signed-in person may hold credits, so the holder's own rule is asked of every caller by design.
+[SuppressWarning("cost-row-rule-asked-of-every-caller")]
+public entity CreditSpend {
+  /// Whose credits.
+  [Required, Immutable] Principal Holder;
+  /// Who used them, when not the holder — a child on a parent's pack, a guest on a member's.
+  [Immutable] Principal? For;
+  [Immutable, Min(1)] int Amount = 1;
+  [Required, Immutable, MaxLength(200), Classification(Personal.Content)] string Reason;
+  /// The caller's idempotency key: the same reference never spends twice.
+  [Required, Unique, Immutable, MaxLength(200)] string Reference;
+  [Immutable, MaxLength(80)] string Scope = "";
+  [Immutable] DateTime At = DateTime.UtcNow;
+  /// Who spent them — the desk, or the holder.
+  [Immutable] Principal? SpentBy;
+  /// Undone: the credits went back to their packs.
+  DateTime? RefundedAt;
+  Principal? RefundedBy;
+
+  security {
+    allow read when IsAuthenticated where ActsForCreditHolder(Holder);
+    allow read when WorksCredits;
+    allow create, update when SpendsCredits || SpendsOwnCredits;
+    deny create except via CreditLedger.Spend;
+    deny update RefundedAt, RefundedBy except via Refund;
+    allow delete when ManagesCredits;
+    deny delete except via CreditLedger.Erase;
+  }
+
+  /// Undo a spend: each credit goes back to the pack it came from. False when it was already undone, or one of its packs
+  /// was voided or cannot take its credits back (corrected since). A credit returned to a pack that has since expired
+  /// stays expired. The caller is whoever could have made the spend.
+  [Server, Authorize(IsAuthenticated)]
+  public bool Refund(string reason = "") {
+    if (!CreditLedger.RunBySystem() && !SpendsCredits && !(SpendsOwnCredits && ActsForCreditHolder(this.Holder))) {
+      throw new NotAuthorized("Only the desk can undo a spend of somebody else's credits.");
+    }
+    var fresh = CreditSpend.Single(s => s.Id == this.Id);
+    if (fresh.RefundedAt != null) { return false; }
+    var lines = CreditEntry.Include(e => e.Pack).Where(e => e.Spend == fresh && e.Kind == CreditEntryKind.Spent).Take(100).ToList();
+    if (lines.Any(l => l.Pack.Voided)) { return false; }
+    var before = CreditLedger.Left(fresh.Holder, fresh.Scope);
+    var running = before;
+    try {
+      foreach (var line in lines) {
+        var pack = CreditPack.Single(p => p.Id == line.Pack.Id);
+        pack.Remaining = pack.Remaining - line.Change;
+        var usable = pack.State != CreditPackState.Ended && (pack.ExpiresAt == null || pack.ExpiresAt > DateTime.UtcNow);
+        if (usable) { running = running - line.Change; }
+        new CreditEntry { Holder = fresh.Holder, Pack = pack, Spend = fresh, Kind = CreditEntryKind.Refunded, Change = -line.Change,
+                          BalanceAfter = running, Reason = reason, By = CurrentPrincipal() };
+      }
+      fresh.RefundedAt = DateTime.UtcNow;
+      fresh.RefundedBy = CurrentPrincipal();
+      UnitOfWork.Commit();
+    } catch (ConflictException e) {
+      UnitOfWork.Discard();
+      return false;
+    } catch (ValidationException e) {
+      UnitOfWork.Discard();       // a pack corrected since cannot hold them all again (the invariant): nothing changes
+      return false;
+    }
+    Raise(new CreditsRefunded { Spend = fresh });
+    return true;
+  }
+}

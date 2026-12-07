@@ -1,0 +1,29 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Ui;
+
+/// A person's packs — what is left of each, and where it stands.
+[Composable]
+internal component CreditPackList(List<CreditPackLine> packs) {
+  render {
+    Stack(gap: 2) {
+      SectionLabel("Packs");
+      Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, overflow: Overflow.Hidden,
+            role: (packs.Count == 0) ? UiRole.Group : UiRole.List, label: "Packs") {
+        if (packs.Count == 0) { Box(p: 5) { EmptyState("Nothing here yet", body: "Packs appear here once they are bought or given."); } }
+        foreach (var p in packs) {
+          Row(gap: 3, align: Align.Center, px: 4, py: 3, borderBW: 1, border: Colors.Border, role: UiRole.ListItem, label: p.Label) {
+            Stack(gap: 0, grow: 1, minW: "0") {
+              Text(p.Label, fontWeight: FontWeight.Medium, color: p.Usable ? Colors.OnSurface : Colors.TextMuted);
+              Text((p.Scope != "" ? p.Scope + " · " : "") + (p.ExpiresAt == null ? "Never expires" : "Expires " + p.ExpiresAt.Value.ToString("d MMM yyyy")),
+                   fontSize: FontSize.Caption, color: Colors.TextMuted);
+            }
+            Badge(p.Standing, tone: p.ExpiresSoon ? Tone.Warning : p.Usable ? Tone.Success : Tone.Ghost);
+            Text($"{p.Remaining} of {p.Granted}", fontVariant: FontVariant.TabularNums, w: "72px", textAlign: TextAlign.Right,
+                 color: p.Usable ? Colors.OnSurface : Colors.TextMuted);
+          }
+        }
+      }
+    }
+  }
+}

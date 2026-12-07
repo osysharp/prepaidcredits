@@ -53,7 +53,7 @@ entity Booking {
 /// when they have too few.
 [Server, Authorize(IsAuthenticated)]
 public string Book(Lesson lesson, Principal student) {
-  var spend = SpendCredits(student, lesson.Costs, lesson.Title, "booking:" + lesson.Id + ":" + student.Id, forWhom: student);
+  var spend = CreditLedger.Spend(student, lesson.Costs, lesson.Title, "booking:" + lesson.Id + ":" + student.Id, forWhom: student);
   if (spend == null) { return $"Not enough lessons left for {lesson.Title}."; }
   new Booking { Lesson = lesson, Student = student, PaidWith = spend };
   return "";
@@ -62,7 +62,7 @@ public string Book(Lesson lesson, Principal student) {
 /// Cancel a booking: its lessons go back.
 [Server, Authorize(IsAuthenticated)]
 public bool CancelBooking(Booking booking) {
-  if (booking.PaidWith == null || !RefundSpend(booking.PaidWith!, "Cancelled")) { return false; }
+  if (booking.PaidWith == null || !booking.PaidWith!.Refund("Cancelled")) { return false; }
   booking.Cancelled = true;
   return true;
 }

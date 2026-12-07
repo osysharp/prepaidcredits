@@ -1,0 +1,15 @@
+namespace Osysharp.PrepaidCredits;
+
+/// A pack as a page lists it.
+public class CreditPackLine {
+  public Guid Id;
+  public string Label = "";
+  public string Scope = "";
+  public int Remaining;
+  public int Granted;
+  public DateTime? ExpiresAt;
+  /// "Live", "Expires in 5 days", "Expired", "Voided", "Used up".
+  public string Standing = "";
+  public bool Usable;
+  public bool ExpiresSoon;
+}

@@ -1,0 +1,17 @@
+namespace Osysharp.PrepaidCredits;
+
+/// How the app runs credits — `app.Credits = new CreditsSetup { … }`. Every member has a working default.
+[AppSetting("Credits")]
+public class CreditsSetup {
+  /// How many days before a pack expires its holder is told (`CreditsExpiringSoon`). 0: not told.
+  public int ExpiryNoticeDays = 7;
+  /// Tell the app when a spend leaves the holder this many usable credits or fewer, above none (`CreditsRunningLow`).
+  /// 0: only when they run out (`CreditsRanOut`).
+  public int LowBalanceAt = 0;
+  /// Whether a holder may give their own credits to somebody else (`CreditPack.Transfer`). Staff who manage credits always may.
+  public bool HoldersMayTransfer = false;
+  /// What a credit is called on the kit's pages — "credit", "visit", "class", "token".
+  public string Unit = "credit";
+  /// …and more than one of them.
+  public string Units = "credits";
+}

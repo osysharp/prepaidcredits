@@ -1,0 +1,30 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Ui;
+
+/// A person's statement — every change, newest first, with the balance after it.
+[Composable]
+internal component CreditStatement(List<CreditStatementLine> lines) {
+  render {
+    Stack(gap: 2) {
+      SectionLabel("Statement");
+      Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, overflow: Overflow.Hidden,
+            role: (lines.Count == 0) ? UiRole.Group : UiRole.List, label: "Statement") {
+        if (lines.Count == 0) { Box(p: 5) { EmptyState("No changes yet", body: "Every grant, use and refund is listed here."); } }
+        foreach (var l in lines) {
+          Row(gap: 3, align: Align.Start, px: 4, py: 3, borderBW: 1, border: Colors.Border, role: UiRole.ListItem, label: l.What) {
+            Text(l.At.ToString("d MMM HH:mm"), fontFamily: Font.Mono, fontSize: FontSize.Caption, color: Colors.TextMuted,
+                 w: "120px", shrink: 0, pt: 1, whiteSpace: WhiteSpace.Nowrap);
+            Stack(gap: 0, grow: 1, minW: "0") {
+              Text(l.What, fontWeight: FontWeight.Medium);
+              Text(l.Detail + (l.By != "" ? " · by " + l.By : ""), fontSize: FontSize.Caption, color: Colors.TextMuted);
+            }
+            Text(l.Change, fontVariant: FontVariant.TabularNums, fontWeight: FontWeight.Semibold, w: "48px", textAlign: TextAlign.Right,
+                 color: l.Change.StartsWith("+") ? Colors.Success : Colors.OnSurface);
+            Text(l.Balance.ToString(), fontVariant: FontVariant.TabularNums, color: Colors.TextMuted, w: "48px", textAlign: TextAlign.Right);
+          }
+        }
+      }
+    }
+  }
+}

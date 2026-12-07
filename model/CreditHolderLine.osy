@@ -1,0 +1,8 @@
+namespace Osysharp.PrepaidCredits;
+
+/// Somebody the desk may look up.
+public class CreditHolderLine {
+  public Guid Id;
+  public string Name = "";
+  public string Email = "";
+}

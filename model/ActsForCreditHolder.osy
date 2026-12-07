@@ -1,0 +1,8 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Identity;
+
+/// THE SEAM — whether the caller acts for `holder`: reads their credits and, where `SpendsOwnCredits` allows, spends
+/// them. The holder themself, until the app widens it — a parent for a child: `policy ActsForCreditHolder(Principal
+/// holder) => holder == user || Guardian.Any(g => g.Child == holder && g.Parent == user);`.
+virtual policy ActsForCreditHolder(Principal holder) => holder == user;

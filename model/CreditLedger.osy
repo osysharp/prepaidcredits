@@ -1,0 +1,197 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Identity;
+
+/// A person's credits, across their packs: what they hold, what they spent, what the app still owes — and the changes
+/// that write a line in the ledger.
+public static class CreditLedger {
+  /// The packs of `holder` in `scope` that can be spent now — not voided, not ended, not expired, with credits left — in
+  /// the order they are spent: the one that expires first, a pack that never expires last, then the oldest.
+  internal static List<CreditPack> UsablePacks(Principal holder, string scope = "") {
+    var now = DateTime.UtcNow;
+    return CreditPack
+      .Where(p => p.Holder == holder && p.Scope == scope && !p.Voided && p.State != CreditPackState.Ended && p.Remaining > 0
+               && (p.ExpiresAt == null || p.ExpiresAt > now))
+      .OrderBy(p => p.ExpiresAt == null).ThenBy(p => p.ExpiresAt).ThenBy(p => p.GrantedAt)
+      .Take(100).ToList();
+  }
+
+  /// The credits `holder` can spend now in `scope` ("" — the general purse).
+  public static int Left(Principal holder, string scope = "") {
+    var now = DateTime.UtcNow;
+    return CreditPack
+      .Where(p => p.Holder == holder && p.Scope == scope && !p.Voided && p.State != CreditPackState.Ended && p.Remaining > 0
+               && (p.ExpiresAt == null || p.ExpiresAt > now))
+      .Sum(p => p.Remaining);
+  }
+
+  /// Every pack of `holder` the caller may see (at most 200), newest first — spent, expired and voided ones too.
+  public static List<CreditPack> PacksOf(Principal holder) {
+    return CreditPack.Where(p => p.Holder == holder).OrderByDescending(p => p.GrantedAt).Take(200).ToList();
+  }
+
+  /// `holder`'s statement: every change to their packs (at most `take`), newest first.
+  public static List<CreditEntry> StatementOf(Principal holder, int take = 200) {
+    return CreditEntry.Include(e => e.Pack).Include(e => e.By).Where(e => e.Holder == holder)
+      .OrderByDescending(e => e.At).Take(take).ToList();
+  }
+
+  /// The spends of `holder` the caller may see (at most 500), newest first.
+  public static List<CreditSpend> SpendsOf(Principal holder) {
+    return CreditSpend.Where(s => s.Holder == holder).OrderByDescending(s => s.At).Take(500).ToList();
+  }
+
+  /// The usable packs of `holder` (any scope) that expire within `days` days — "3 credits expire on 12 May".
+  public static List<CreditPack> ExpiringWithin(Principal holder, int days) {
+    var now = DateTime.UtcNow;
+    var until = now.AddDays(days);
+    return CreditPack
+      .Where(p => p.Holder == holder && !p.Voided && p.State != CreditPackState.Ended && p.Remaining > 0
+               && p.ExpiresAt != null && p.ExpiresAt > now && p.ExpiresAt <= until)
+      .OrderBy(p => p.ExpiresAt).Take(50).ToList();
+  }
+
+  /// The value of every credit still owed, one line per scope. Only for those who manage credits. Each figure is one
+  /// aggregate the database answers — nothing here reads the packs themselves.
+  [Server, Authorize(ManagesCredits)]
+  public static List<CreditLiability> Liabilities() {
+    var now = DateTime.UtcNow;
+    var soon = now.AddDays(30);
+    List<CreditLiability> lines = [];
+    var scopes = CreditPack.Where(p => !p.Voided && p.State != CreditPackState.Ended && p.Remaining > 0 && (p.ExpiresAt == null || p.ExpiresAt > now))
+      .Select(p => p.Scope).Distinct().OrderBy(s => s).Take(100).ToList();
+    foreach (var scope in scopes) {
+      var live = CreditPack.Where(p => p.Scope == scope && !p.Voided && p.State != CreditPackState.Ended && p.Remaining > 0
+                                    && (p.ExpiresAt == null || p.ExpiresAt > now));
+      lines.Add(new CreditLiability {
+        Scope = scope,
+        Credits = live.Sum(p => p.Remaining),
+        Value = live.Sum(p => p.UnitValue * p.Remaining),
+        Holders = live.Select(p => p.Holder.Id).Distinct().Count(),
+        ExpiringIn30Days = live.Where(p => p.ExpiresAt != null && p.ExpiresAt <= soon).Sum(p => p.Remaining),
+      });
+    }
+    return lines;
+  }
+
+  /// "1 credit", "3 credits" — in the app's own word for a credit (`CreditsSetup.Unit`).
+  internal static string Counted(int n) {
+    var setup = App.Setting<CreditsSetup>();
+    return n == 1 || n == -1 ? $"{n} {setup.Unit}" : $"{n} {setup.Units}";
+  }
+
+  /// Is this call the app's own code running as the system — a workflow body, a kit's run (Osysharp.Memberships admits
+  /// a member and spends their visit this way)? Only then is there no caller: every function here is
+  /// `[Authorize(IsAuthenticated)]` or stricter, which refuses a request with nobody signed in before its first line, so
+  /// a body that sees no principal was reached by the system, which answers to no caller's policy.
+  internal static bool RunBySystem() { return CurrentPrincipal() == null; }
+
+  // ── granting ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// Grant `holder` a pack of `count` credits, optionally expiring, in `scope`, each worth `unitValue`. Idempotent per
+  /// `reference`: the same reference answers the pack it already made, and grants nothing. Throws the sentence to show
+  /// for a count below 1 or an expiry already past.
+  [Server, Authorize(ManagesCredits)]
+  public static CreditPack Grant(Principal holder, int count, string label, DateTime? expiresAt = null, string? reference = null,
+                                 string scope = "", decimal unitValue = 0, string reason = "") {
+    if (reference != null) {
+      var existing = CreditPack.FirstOrDefault(p => p.Reference == reference);
+      if (existing != null) { return existing; }
+    }
+    if (count < 1) { throw new ValidationException("Grant at least one."); }
+    if (label.Trim() == "") { throw new ValidationException("Say what the pack is — \"Ten classes\"."); }
+    if (expiresAt != null && expiresAt <= DateTime.UtcNow) { throw new ValidationException("That expiry has already passed."); }
+    var before = Left(holder, scope);
+    try {
+      var pack = new CreditPack {
+        Holder = holder, Label = label.Trim(), Granted = count, Remaining = count, ExpiresAt = expiresAt, Reference = reference,
+        Scope = scope, UnitValue = unitValue, GrantedBy = CurrentPrincipal()
+      };
+      new CreditEntry { Holder = holder, Pack = pack, Kind = CreditEntryKind.Granted, Change = count, BalanceAfter = before + count,
+                        Reason = reason, By = CurrentPrincipal() };
+      UnitOfWork.Commit();
+      Raise(new CreditsGranted { Pack = pack });
+      return pack;
+    } catch (ValidationException e) {
+      UnitOfWork.Discard();      // a concurrent grant with the same reference won (declared [Unique]): answer with its pack
+      if (reference == null) { throw; }
+      var winner = CreditPack.FirstOrDefault(p => p.Reference == reference);
+      if (winner == null) { throw; }
+      return winner;
+    }
+  }
+
+  // ── spending ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// Spend `amount` of `holder`'s credits in `scope` — from the pack that expires first, across packs when one does not
+  /// hold enough — for `forWhom` when somebody other than the holder uses them. All or nothing: null when the holder
+  /// cannot spend that many (also when a concurrent spend took them first). Idempotent per `reference`: a repeat answers
+  /// the spend it already made and spends nothing. The caller spends for anybody (`SpendsCredits`), or for themself and
+  /// those they act for (`SpendsOwnCredits` and `ActsForCreditHolder`).
+  [Server, Authorize(IsAuthenticated)]
+  public static CreditSpend? Spend(Principal holder, int amount, string reason, string reference, string scope = "",
+                                   Principal? forWhom = null) {
+    if (!RunBySystem() && !SpendsCredits && !(SpendsOwnCredits && ActsForCreditHolder(holder))) {
+      throw new NotAuthorized("Only the desk can spend somebody else's credits.");
+    }
+    // The cheap, normal path of a repeat. The declared [Unique] Reference below still holds if two repeats race.
+    var done = CreditSpend.FirstOrDefault(s => s.Reference == reference);
+    if (done != null) { return done; }
+    if (amount < 1) { throw new ValidationException("Spend at least one."); }
+
+    for (var attempt = 0; attempt < 3; attempt++) {
+      var packs = UsablePacks(holder, scope);
+      var before = packs.Sum(p => p.Remaining);
+      if (before < amount) { return null; }
+      try {
+        var spend = new CreditSpend { Holder = holder, For = forWhom, Amount = amount, Reason = reason, Reference = reference,
+                                      Scope = scope, SpentBy = CurrentPrincipal() };
+        var left = amount;
+        foreach (var pack in packs) {
+          if (left == 0) { break; }
+          var take = pack.Remaining < left ? pack.Remaining : left;
+          pack.Remaining = pack.Remaining - take;
+          left = left - take;
+          new CreditEntry { Holder = holder, Pack = pack, Spend = spend, Kind = CreditEntryKind.Spent, Change = -take,
+                            BalanceAfter = before - (amount - left), Reason = reason, By = CurrentPrincipal() };
+        }
+        UnitOfWork.Commit();
+        Raise(new CreditsSpent { Spend = spend });
+        var after = before - amount;
+        if (after == 0) { Raise(new CreditsRanOut { Holder = holder, Scope = scope }); }
+        else if (after <= App.Setting<CreditsSetup>().LowBalanceAt) { Raise(new CreditsRunningLow { Holder = holder, Scope = scope, Left = after }); }
+        return spend;
+      } catch (ConflictException e) {
+        UnitOfWork.Discard();     // somebody else spent from one of these packs first: look again
+      } catch (ValidationException e) {
+        UnitOfWork.Discard();     // the declared [Unique] Reference (or the floor) refused the write: nothing was spent
+        var winner = CreditSpend.FirstOrDefault(s => s.Reference == reference);
+        if (winner != null) { return winner; }
+      }
+    }
+    return null;
+  }
+
+  /// Spend one of `holder`'s credits — `Spend(holder, 1, …)`.
+  [Server, Authorize(IsAuthenticated)]
+  public static CreditSpend? SpendOne(Principal holder, string reason, string reference, string scope = "") {
+    return Spend(holder, 1, reason, reference, scope);
+  }
+
+  // ── erasure ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// Remove every pack, spend and ledger line of `holder` — a privacy erasure (Osysharp.Privacy.PrepaidCredits calls it). Answers
+  /// how many rows went.
+  [Server, Authorize(ManagesCredits)]
+  [SuppressWarning("cost-unbounded-read")]   // an erasure takes every row of one person, however many there are
+  public static int Erase(Principal holder) {
+    var n = 0;
+    foreach (var e in CreditEntry.Where(e => e.Holder == holder).ToList()) { e.Delete(); n = n + 1; }
+    foreach (var s in CreditSpend.Where(s => s.Holder == holder).ToList()) { s.Delete(); n = n + 1; }
+    foreach (var p in CreditPack.Where(p => p.Holder == holder).ToList()) { p.Delete(); n = n + 1; }
+    return n;
+  }
+
+  /// The app's word for several credits — what the owed page heads its count with.
+  public static string Units() { return App.Setting<CreditsSetup>().Units; }
+}

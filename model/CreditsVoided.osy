@@ -1,0 +1,5 @@
+namespace Osysharp.PrepaidCredits;
+
+/// A pack was voided.
+[Event("Credits voided")]
+public sealed class CreditsVoided { public CreditPack Pack; }

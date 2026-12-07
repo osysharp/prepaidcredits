@@ -1,0 +1,5 @@
+namespace Osysharp.PrepaidCredits;
+
+/// A pack expired with `Credits` still in it.
+[Event("Credits expired")]
+public sealed class CreditsExpired { public CreditPack Pack; public int Credits; }

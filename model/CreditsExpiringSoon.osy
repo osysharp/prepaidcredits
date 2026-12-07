@@ -1,0 +1,5 @@
+namespace Osysharp.PrepaidCredits;
+
+/// A pack with credits left expires within the app's notice (`ExpiryNoticeDays`) — the moment to tell its holder.
+[Event("Credits expiring soon")]
+public sealed class CreditsExpiringSoon { public CreditPack Pack; }

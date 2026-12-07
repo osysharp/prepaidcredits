@@ -1,0 +1,7 @@
+namespace Osysharp.PrepaidCredits;
+
+/// Credits left in one scope other than the general purse.
+public class CreditScopeLeft {
+  public string Scope = "";
+  public int Left;
+}

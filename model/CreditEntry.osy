@@ -1,0 +1,29 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Identity;
+
+/// The ledger: one line per change to a pack, never edited. `Change` is what it did to the pack (+5, −1, 0 for a new
+/// expiry); `BalanceAfter` is what the holder could spend in that scope right after.
+// Any signed-in person may hold credits, so the holder's own rule is asked of every caller by design.
+[SuppressWarning("cost-row-rule-asked-of-every-caller")]
+public entity CreditEntry {
+  [Required, Immutable] Principal Holder;
+  [Required, Immutable] CreditPack Pack;
+  [Immutable] CreditSpend? Spend;
+  [Required, Immutable] CreditEntryKind Kind;
+  [Immutable] int Change = 0;
+  [Immutable] int BalanceAfter = 0;
+  [Immutable, MaxLength(300), Classification(Personal.Content)] string Reason = "";
+  [Immutable] DateTime At = DateTime.UtcNow;
+  /// Who made the change — null for the system (an expiry).
+  [Immutable] Principal? By;
+
+  security {
+    allow read when IsAuthenticated where ActsForCreditHolder(Holder);
+    allow read when WorksCredits;
+    allow create when WorksCredits || IsAuthenticated;
+    deny create except via CreditLedger.Grant, CreditLedger.Spend, CreditSpend.Refund, CreditPack.Adjust, CreditPack.Extend, CreditPack.Void, CreditPack.Transfer, CreditPack.Expire, CreditPack.Lapse;
+    allow delete when ManagesCredits;
+    deny delete except via CreditLedger.Erase;
+  }
+}

@@ -1,0 +1,203 @@
+namespace Osysharp.PrepaidCredits;
+
+using Osysharp.Identity;
+using Osysharp.Ui;
+
+/// The desk: find a person, see their credits, and act — spend, undo a spend, grant, correct, extend, void, move. A
+/// control the caller may not use is refused by the kit's rules, with the reason. In a test:
+/// `Ui.Fill("Find a person", "ada"); Ui.Press("Enter"); Ui.Click("Ada Moreno"); Ui.Click("Use 1")`.
+[Composable]
+[Authorize(WorksCredits)]
+public component CreditsDesk() {
+  string search = "";
+  List<CreditHolderLine> found = [];
+  Guid open = Guid.Empty;
+  CreditsView view = new CreditsView();
+  string done = "";
+  string problem = "";
+  // spending
+  int useCount = 1;
+  string useReason = "";
+  // granting
+  bool granting = false;
+  int grantCount = 10;
+  string grantLabel = "";
+  DateOnly? grantExpires = null;
+  decimal grantValue = 0m;
+  // a pack being changed: "adjust", "extend", "void", "move"
+  string changing = "";
+  Guid changingPack = Guid.Empty;
+  string changingLabel = "";
+  int newRemaining = 0;
+  DateOnly? newExpiry = null;
+  string why = "";
+  string moveTo = "";
+  int moveCount = 1;
+
+  action Find() { found = CreditsView.FindHolders(search); }
+  action Open(Guid id) { open = id; done = ""; problem = ""; Reload(); }
+  action Reload() { view = CreditsView.ForHolder(Principal.Single(p => p.Id == open)); }
+  action Use() {
+    done = ""; problem = "";
+    try {
+      var reason = useReason.Trim() != "" ? useReason.Trim() : "At the desk";
+      var spend = CreditLedger.Spend(Principal.Single(p => p.Id == open), useCount, reason, "desk:" + Guid.NewGuid());
+      if (spend == null) { problem = $"{view.Name} does not have {view.Counted(useCount)} to use."; }
+      else { done = $"Used {view.Counted(useCount)} of {view.Name}'s."; useReason = ""; useCount = 1; }
+      Reload();
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  action Undo(CreditSpendLine s) {
+    done = ""; problem = "";
+    try {
+      if (CreditSpend.Single(x => x.Id == s.Id).Refund("Undone at the desk")) { done = $"{view.Counted(s.Amount)} went back to {view.Name}."; }
+      else { problem = "That use cannot be undone — its pack has been voided or corrected since."; }
+      Reload();
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  action StartGrant() { granting = true; grantCount = 10; grantLabel = ""; grantExpires = null; grantValue = 0m; problem = ""; }
+  action StopGrant() { granting = false; }
+  action Grant() {
+    problem = "";
+    try {
+      var until = grantExpires == null ? null : grantExpires!.Value.ToDateTime(new TimeOnly(23, 59));
+      CreditLedger.Grant(Principal.Single(p => p.Id == open), grantCount, grantLabel, until, unitValue: grantValue);
+      done = $"{view.Name} was given {view.Counted(grantCount)}."; granting = false;
+      Reload();
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  action Ask(string what, CreditPackLine p) {
+    changing = what; changingPack = p.Id; changingLabel = p.Label; newRemaining = p.Remaining; newExpiry = null; why = "";
+    moveTo = ""; moveCount = 1; problem = "";
+  }
+  action StopAsking() { changing = ""; }
+  action Change() {
+    problem = "";
+    try {
+      var pack = CreditPack.Single(p => p.Id == changingPack);
+      if (changing == "adjust") { pack.Adjust(newRemaining, why); done = $"“{changingLabel}” now holds {view.Counted(newRemaining)}."; }
+      if (changing == "extend") {
+        pack.Extend(newExpiry == null ? null : newExpiry!.Value.ToDateTime(new TimeOnly(23, 59)), why);
+        done = newExpiry == null ? $"“{changingLabel}” never expires now." : $"“{changingLabel}” now expires on {newExpiry!.Value.ToString("d MMM yyyy")}.";
+      }
+      if (changing == "void") { pack.Void(why); done = $"“{changingLabel}” was voided."; }
+      if (changing == "move") {
+        var to = CreditsView.FindHolders(moveTo).FirstOrDefault();
+        if (to == null) { problem = "Nobody's name or address matches that."; return; }
+        pack.Transfer(moveCount, Principal.Single(p => p.Id == to.Id), why);
+        done = $"{view.Counted(moveCount)} moved to {to.Name}.";
+      }
+      changing = "";
+      Reload();
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+
+  render {
+    Row(gap: 5, align: Align.Start, wrap: Wrapping.Wrap, w: "100%") {
+      Stack(gap: 3, w: Layout.AtLeast(Laptop) ? "300px" : "100%", shrink: 0) {
+        Row(gap: 2, align: Align.Center) {
+          Box(grow: 1, minW: "0") { SearchField("Find a person", value: search) { } }
+          Button("Find", onPress: Find, size: Size.Sm);
+        }
+        Stack(gap: 0, role: UiRole.List, label: "People found") {
+          foreach (var h in found) {
+            Pressable(onClick: () => Open(h.Id), label: h.Name, role: UiRole.ListItem, current: h.Id == open) {
+              Stack(gap: 0, px: 3, py: 2, borderBW: 1, border: Colors.Border, bg: h.Id == open ? Colors.Primary.Subtle : Colors.Surface) {
+                Text(h.Name, fontWeight: FontWeight.Medium);
+                Text(h.Email, fontSize: FontSize.Caption, color: Colors.TextMuted);
+              }
+            }
+          }
+        }
+      }
+      Stack(gap: 5, grow: 1, minW: "0", w: Layout.AtLeast(Laptop) ? "auto" : "100%") {
+        if (open == Guid.Empty) {
+          EmptyState("Choose a person", body: "Find them by name or address, then choose them to see their credits.");
+        } else {
+          Row(gap: 3, align: Align.Center, wrap: Wrapping.Wrap) {
+            Text(view.Name, fontSize: FontSize.Heading, fontWeight: FontWeight.Semibold, grow: 1);
+            Button("Give credits", onPress: StartGrant, size: Size.Sm);
+          }
+          if (done != "") { Alert(done, tone: Tone.Success); }
+          if (problem != "") { Alert(problem, tone: Tone.Danger); }
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap, p: 4, bg: Colors.Surface, borderW: 1, border: Colors.Border,
+              rounded: Radius.Lg, label: "Use credits") {
+            Box(w: "120px") { NumberField("How many", value: useCount, min: 1); }
+            Box(grow: 1, minW: "200px") { Field("What for", value: useReason, placeholder: "At the desk"); }
+            Button($"Use {useCount}", onPress: Use, tone: Tone.Primary);
+          }
+          CreditsOverview(view);
+          Stack(gap: 2) {
+            SectionLabel("Change a pack");
+            Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, overflow: Overflow.Hidden,
+                  role: UiRole.List, label: "Change a pack") {
+              foreach (var p in view.Packs.Where(x => x.Standing != "Voided" && x.Standing != "Expired").ToList()) {
+                Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap, px: 4, py: 2, borderBW: 1, border: Colors.Border,
+                    role: UiRole.ListItem, label: p.Label) {
+                  Text(p.Label, grow: 1);
+                  Button("Correct", onPress: () => Ask("adjust", p), size: Size.Sm, tone: Tone.Ghost);
+                  Button("Expiry", onPress: () => Ask("extend", p), size: Size.Sm, tone: Tone.Ghost);
+                  if (p.Remaining > 0) { Button("Move", onPress: () => Ask("move", p), size: Size.Sm, tone: Tone.Ghost); }
+                  Button("Void", onPress: () => Ask("void", p), size: Size.Sm, tone: Tone.Danger);
+                }
+              }
+            }
+          }
+          Stack(gap: 2) {
+            SectionLabel("Uses");
+            Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, overflow: Overflow.Hidden,
+                  role: (view.Spends.Count == 0) ? UiRole.Group : UiRole.List, label: "Uses") {
+              if (view.Spends.Count == 0) { Box(p: 5) { EmptyState("Nothing used yet", body: "Each use is listed here, and can be undone."); } }
+              foreach (var s in view.Spends) {
+                Row(gap: 3, align: Align.Center, px: 4, py: 2, borderBW: 1, border: Colors.Border, role: UiRole.ListItem, label: s.Reason) {
+                  Text(s.At.ToString("d MMM HH:mm"), fontFamily: Font.Mono, fontSize: FontSize.Caption, color: Colors.TextMuted, w: "120px",
+                       shrink: 0, whiteSpace: WhiteSpace.Nowrap);
+                  Text(s.Reason, grow: 1);
+                  Text(view.Counted(s.Amount), fontVariant: FontVariant.TabularNums, color: Colors.TextSecondary);
+                  if (s.Refunded) { Badge("Undone", tone: Tone.Ghost); }
+                  else { Button("Undo", onPress: () => Undo(s), size: Size.Sm, tone: Tone.Ghost); }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    if (granting) {
+      Dialog("Give " + view.Name + " credits", onDismiss: StopGrant, subtitle: "A pack of its own, spent before packs that expire later.") {
+        Field("What it is", value: grantLabel, placeholder: "Ten classes");
+        Row(gap: 3, wrap: Wrapping.Wrap) {
+          Box(w: "140px") { NumberField("How many", value: grantCount, min: 1); }
+          Box(w: "160px") { DecimalField("Paid for each", value: grantValue, min: 0m); }
+          Box(w: "200px") { DatePicker("Expires", value: grantExpires, clearable: true, placeholder: "Never"); }
+        }
+        if (problem != "") { Alert(problem, tone: Tone.Danger); }
+        Row(gap: 2, justify: Justify.End) {
+          Button("Cancel", onPress: StopGrant, tone: Tone.Ghost);
+          Button("Give them", onPress: Grant, tone: Tone.Primary);
+        }
+      }
+    }
+    if (changing != "") {
+      Dialog(changing == "adjust" ? "Correct “" + changingLabel + "”" : changing == "extend" ? "Change when “" + changingLabel + "” expires"
+             : changing == "move" ? "Move credits from “" + changingLabel + "”" : "Void “" + changingLabel + "”?",
+             onDismiss: StopAsking,
+             subtitle: changing == "void" ? "Every credit left in it is gone for good. Use this when it was refunded in money or sold in error."
+               : "The change is kept in the statement, with who made it and why.") {
+        if (changing == "adjust") { Box(w: "160px") { NumberField("Credits left", value: newRemaining, min: 0); } }
+        if (changing == "extend") { Box(w: "220px") { DatePicker("Expires on", value: newExpiry, clearable: true, placeholder: "Never"); } }
+        if (changing == "move") {
+          Field("To whom — a name or an address", value: moveTo);
+          Box(w: "140px") { NumberField("How many", value: moveCount, min: 1); }
+        }
+        Field("Why (kept with the change)", value: why);
+        if (problem != "") { Alert(problem, tone: Tone.Danger); }
+        Row(gap: 2, justify: Justify.End) {
+          Button("Cancel", onPress: StopAsking, tone: Tone.Ghost);
+          Button(changing == "adjust" ? "Correct it" : changing == "extend" ? "Change it" : changing == "move" ? "Move them" : "Void it",
+                 onPress: Change, tone: changing == "void" ? Tone.Danger : Tone.Primary);
+        }
+      }
+    }
+  }
+}

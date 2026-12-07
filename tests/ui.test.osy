@@ -16,7 +16,7 @@ void TermUnderway() {
 
 [Test(TermUnderway)]
 void a_student_sees_what_they_can_use_what_expires_and_every_change() {
-  runas(Dee) { SpendCredits(Ada, 2, "Conversation double", "v1"); }
+  runas(Dee) { CreditLedger.Spend(Ada, 2, "Conversation double", "v1"); }
   Ui.Viewport(1280, 860);
   Ui.SignInAs(Ada);
   Ui.Visit("/credits");

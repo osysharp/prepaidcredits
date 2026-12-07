@@ -1,0 +1,5 @@
+namespace Osysharp.PrepaidCredits;
+
+/// THE SEAM — whether a holder may spend their own credits (and those of the people they act for) themselves — an
+/// online booking, a self-service kiosk. Nobody, until the app says: `policy SpendsOwnCredits => IsMember;`.
+virtual policy SpendsOwnCredits => false;

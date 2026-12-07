@@ -1,0 +1,14 @@
+namespace Osysharp.PrepaidCredits;
+
+// The data of Osysharp.PrepaidCredits: the packs, the spends, and the ledger every change writes — and the questions the kit
+// asks its app (who manages, who spends, who acts for whom) and what it tells it (events).
+//
+// ⚑ THE DRAW ORDER is the one prepaid-credit systems settle on (Orb, Stripe's credit grants): the usable pack that
+//   EXPIRES FIRST, a pack that never expires last, and among equals the oldest — so a person never loses credits to an
+//   expiry while holding ones that would have kept.
+// ⚑ A SCOPE keeps credits for one purpose apart: a pack granted with `scope: "lessons"` is spent only by a spend naming
+//   that scope, and an unscoped spend never touches it. Osysharp.Passes keeps each counted pass's visits this way.
+
+/// THE SEAM — who looks after credits: grants packs, corrects a balance, changes an expiry, voids a pack, moves credits
+/// between people, and reads anybody's. Nobody, until the app says: `policy ManagesCredits => IsOwner;`.
+virtual policy ManagesCredits => false;
