@@ -53,10 +53,10 @@ public entity CreditSpend {
         var usable = pack.State != CreditPackState.Ended && (pack.ExpiresAt == null || pack.ExpiresAt > DateTime.UtcNow);
         if (usable) { running = running - line.Change; }
         new CreditEntry { Holder = fresh.Holder, Pack = pack, Spend = fresh, Kind = CreditEntryKind.Refunded, Change = -line.Change,
-                          BalanceAfter = running, Reason = reason, By = CurrentPrincipal() };
+                          BalanceAfter = running, Reason = reason, By = Principal.Current() };
       }
       fresh.RefundedAt = DateTime.UtcNow;
-      fresh.RefundedBy = CurrentPrincipal();
+      fresh.RefundedBy = Principal.Current();
       UnitOfWork.Commit();
     } catch (ConflictException e) {
       UnitOfWork.Discard();

@@ -84,7 +84,7 @@ public static class CreditLedger {
   /// a member and spends their visit this way)? Only then is there no caller: every function here is
   /// `[Authorize(IsAuthenticated)]` or stricter, which refuses a request with nobody signed in before its first line, so
   /// a body that sees no principal was reached by the system, which answers to no caller's policy.
-  internal static bool RunBySystem() { return CurrentPrincipal() == null; }
+  internal static bool RunBySystem() { return Principal.Current() == null; }
 
   // ── granting ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -105,10 +105,10 @@ public static class CreditLedger {
     try {
       var pack = new CreditPack {
         Holder = holder, Label = label.Trim(), Granted = count, Remaining = count, ExpiresAt = expiresAt, Reference = reference,
-        Scope = scope, UnitValue = unitValue, GrantedBy = CurrentPrincipal()
+        Scope = scope, UnitValue = unitValue, GrantedBy = Principal.Current()
       };
       new CreditEntry { Holder = holder, Pack = pack, Kind = CreditEntryKind.Granted, Change = count, BalanceAfter = before + count,
-                        Reason = reason, By = CurrentPrincipal() };
+                        Reason = reason, By = Principal.Current() };
       UnitOfWork.Commit();
       Raise(new CreditsGranted { Pack = pack });
       return pack;
@@ -145,7 +145,7 @@ public static class CreditLedger {
       if (before < amount) { return null; }
       try {
         var spend = new CreditSpend { Holder = holder, For = forWhom, Amount = amount, Reason = reason, Reference = reference,
-                                      Scope = scope, SpentBy = CurrentPrincipal() };
+                                      Scope = scope, SpentBy = Principal.Current() };
         var left = amount;
         foreach (var pack in packs) {
           if (left == 0) { break; }
@@ -153,7 +153,7 @@ public static class CreditLedger {
           pack.Remaining = pack.Remaining - take;
           left = left - take;
           new CreditEntry { Holder = holder, Pack = pack, Spend = spend, Kind = CreditEntryKind.Spent, Change = -take,
-                            BalanceAfter = before - (amount - left), Reason = reason, By = CurrentPrincipal() };
+                            BalanceAfter = before - (amount - left), Reason = reason, By = Principal.Current() };
         }
         UnitOfWork.Commit();
         Raise(new CreditsSpent { Spend = spend });

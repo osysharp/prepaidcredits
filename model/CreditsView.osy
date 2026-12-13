@@ -52,7 +52,7 @@ public class CreditsView {
 
   /// The signed-in person's credits.
   public static CreditsView Mine() {
-    var me = CurrentPrincipal();
+    var me = Principal.Current();
     if (me == null) {
       var setup = App.Setting<CreditsSetup>();
       return new CreditsView { Unit = setup.Unit, Units = setup.Units };

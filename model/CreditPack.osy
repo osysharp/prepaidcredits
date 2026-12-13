@@ -94,7 +94,7 @@ public entity CreditPack {
     var counts = fresh.ExpiresAt == null || fresh.ExpiresAt > DateTime.UtcNow;
     fresh.Remaining = remaining;
     new CreditEntry { Holder = fresh.Holder, Pack = fresh, Kind = CreditEntryKind.Adjusted, Change = change,
-                      BalanceAfter = counts ? before + change : before, Reason = reason.Trim(), By = CurrentPrincipal() };
+                      BalanceAfter = counts ? before + change : before, Reason = reason.Trim(), By = Principal.Current() };
     UnitOfWork.Commit();
     Raise(new CreditsAdjusted { Pack = fresh, Change = change });
   }
@@ -112,7 +112,7 @@ public entity CreditPack {
     new CreditEntry { Holder = fresh.Holder, Pack = fresh, Kind = CreditEntryKind.ExpiryChanged, Change = 0,
                       BalanceAfter = CreditLedger.Left(fresh.Holder, fresh.Scope),
                       Reason = reason.Trim() != "" ? reason.Trim() : (expiresAt == null ? "Never expires" : "Expires " + expiresAt.Value.ToString("d MMM yyyy")),
-                      By = CurrentPrincipal() };
+                      By = Principal.Current() };
     UnitOfWork.Commit();
     CreditPackLife.RaiseExpiryChanged(fresh);
   }
@@ -133,7 +133,7 @@ public entity CreditPack {
     fresh.Remaining = 0;
     new CreditEntry { Holder = fresh.Holder, Pack = fresh, Kind = CreditEntryKind.Expired, Change = -left,
                       BalanceAfter = before - left,
-                      Reason = reason.Trim() != "" ? reason.Trim() : "Ended " + now.ToString("d MMM yyyy"), By = CurrentPrincipal() };
+                      Reason = reason.Trim() != "" ? reason.Trim() : "Ended " + now.ToString("d MMM yyyy"), By = Principal.Current() };
     UnitOfWork.Commit();
     CreditPackLife.RaiseExpiryChanged(fresh);
     if (left > 0) { Raise(new CreditsExpired { Pack = fresh, Credits = left }); }
@@ -152,7 +152,7 @@ public entity CreditPack {
       fresh.Voided = true;
       fresh.Remaining = 0;
       new CreditEntry { Holder = fresh.Holder, Pack = fresh, Kind = CreditEntryKind.Voided, Change = -lost,
-                        BalanceAfter = counts ? before - lost : before, Reason = reason.Trim(), By = CurrentPrincipal() };
+                        BalanceAfter = counts ? before - lost : before, Reason = reason.Trim(), By = Principal.Current() };
       UnitOfWork.Commit();
     } catch (ConflictException e) {
       UnitOfWork.Discard();
@@ -185,12 +185,12 @@ public entity CreditPack {
     fresh.Remaining = fresh.Remaining - count;
     var given = new CreditPack {
       Holder = to, Label = fresh.Label, Granted = count, Remaining = count, ExpiresAt = fresh.ExpiresAt, Scope = fresh.Scope,
-      UnitValue = fresh.UnitValue, GrantedBy = CurrentPrincipal()
+      UnitValue = fresh.UnitValue, GrantedBy = Principal.Current()
     };
     new CreditEntry { Holder = fresh.Holder, Pack = fresh, Kind = CreditEntryKind.TransferredOut, Change = -count,
-                      BalanceAfter = fromBefore - count, Reason = note != "" ? note : "To " + to.DisplayName, By = CurrentPrincipal() };
+                      BalanceAfter = fromBefore - count, Reason = note != "" ? note : "To " + to.DisplayName, By = Principal.Current() };
     new CreditEntry { Holder = to, Pack = given, Kind = CreditEntryKind.TransferredIn, Change = count,
-                      BalanceAfter = toBefore + count, Reason = note != "" ? note : "From " + fresh.Holder.DisplayName, By = CurrentPrincipal() };
+                      BalanceAfter = toBefore + count, Reason = note != "" ? note : "From " + fresh.Holder.DisplayName, By = Principal.Current() };
     UnitOfWork.Commit();
     Raise(new CreditsTransferred { From = fresh, To = given });
     return given;
